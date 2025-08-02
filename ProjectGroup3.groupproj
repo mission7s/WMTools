@@ -1,0 +1,48 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{04BC20BA-5C93-429D-971B-C3DBD532687A}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="dcWiseMediaPack.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="WiseMideaPack.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="dcWiseMediaPack">
+        <MSBuild Projects="dcWiseMediaPack.dproj"/>
+    </Target>
+    <Target Name="dcWiseMediaPack:Clean">
+        <MSBuild Projects="dcWiseMediaPack.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="dcWiseMediaPack:Make">
+        <MSBuild Projects="dcWiseMediaPack.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="WiseMideaPack">
+        <MSBuild Projects="WiseMideaPack.dproj"/>
+    </Target>
+    <Target Name="WiseMideaPack:Clean">
+        <MSBuild Projects="WiseMideaPack.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="WiseMideaPack:Make">
+        <MSBuild Projects="WiseMideaPack.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="dcWiseMediaPack;WiseMideaPack"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="dcWiseMediaPack:Clean;WiseMideaPack:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="dcWiseMediaPack:Make;WiseMideaPack:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>

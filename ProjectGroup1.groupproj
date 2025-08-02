@@ -1,0 +1,48 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{AE05BE48-CD7D-4061-B0B3-CA9E28D61D5E}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+        <Projects Include="Package1.dproj">
+            <Dependencies/>
+        </Projects>
+        <Projects Include="C:\Users\Administrator\Documents\RAD Studio\Projects\aaa.dproj">
+            <Dependencies/>
+        </Projects>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Target Name="Package1">
+        <MSBuild Projects="Package1.dproj"/>
+    </Target>
+    <Target Name="Package1:Clean">
+        <MSBuild Projects="Package1.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="Package1:Make">
+        <MSBuild Projects="Package1.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="aaa">
+        <MSBuild Projects="C:\Users\Administrator\Documents\RAD Studio\Projects\aaa.dproj"/>
+    </Target>
+    <Target Name="aaa:Clean">
+        <MSBuild Projects="C:\Users\Administrator\Documents\RAD Studio\Projects\aaa.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="aaa:Make">
+        <MSBuild Projects="C:\Users\Administrator\Documents\RAD Studio\Projects\aaa.dproj" Targets="Make"/>
+    </Target>
+    <Target Name="Build">
+        <CallTarget Targets="Package1;aaa"/>
+    </Target>
+    <Target Name="Clean">
+        <CallTarget Targets="Package1:Clean;aaa:Clean"/>
+    </Target>
+    <Target Name="Make">
+        <CallTarget Targets="Package1:Make;aaa:Make"/>
+    </Target>
+    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
+</Project>

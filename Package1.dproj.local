@@ -1,0 +1,14 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<BorlandProject>
+	<Transactions>
+    <Transaction>1899-12-30 00:00:00.000.114,D:\User Data\Projects\XE4 Component\WiseMedia Tools\WiseMediaReg.pas=D:\User Data\Projects\XE4 Component\WiseMedia Tools\PTestReg.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.716,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\WiseMediaReg.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.707,D:\User Data\Projects\XE4 Component\WiseMedia Tools\PTestReg.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.161,D:\User Data\Projects\XE4 Component\WiseMedia Tools\Package1.dproj=C:\Users\Administrator\Documents\RAD Studio\Projects\Package1.dproj</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.477,=vcl.dcp</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.215,D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMUtils.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.630,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMUtils.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.696,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMControls.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.073,=rtl.dcp</Transaction>
+  </Transactions>
+</BorlandProject>

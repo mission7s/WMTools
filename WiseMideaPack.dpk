@@ -1,0 +1,46 @@
+package WiseMideaPack;
+
+{$R *.res}
+{$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
+{$ALIGN 8}
+{$ASSERTIONS ON}
+{$BOOLEVAL OFF}
+{$DEBUGINFO OFF}
+{$EXTENDEDSYNTAX ON}
+{$IMPORTEDDATA ON}
+{$IOCHECKS ON}
+{$LOCALSYMBOLS ON}
+{$LONGSTRINGS ON}
+{$OPENSTRINGS ON}
+{$OPTIMIZATION OFF}
+{$OVERFLOWCHECKS OFF}
+{$RANGECHECKS OFF}
+{$REFERENCEINFO ON}
+{$SAFEDIVIDE OFF}
+{$STACKFRAMES ON}
+{$TYPEDADDRESS OFF}
+{$VARSTRINGCHECKS ON}
+{$WRITEABLECONST OFF}
+{$MINENUMSIZE 1}
+{$IMAGEBASE $400000}
+{$DEFINE DEBUG}
+{$DEFINE NOTUSEQUARTZLIB}
+{$ENDIF IMPLICITBUILDING}
+{$DESCRIPTION 'WiseMedia Multimedia Tool for Delphi'}
+{$RUNONLY}
+{$IMPLICITBUILD OFF}
+
+requires
+  vcl,
+  rtl,
+  vclimg;
+
+contains
+  WMProfileUtils in 'WMProfileUtils.pas',
+  WMControls in 'WMControls.pas',
+  WMTimeLine in 'WMTimeLine.pas',
+  WMTools in 'WMTools.pas',
+  WMUtils in 'WMUtils.pas',
+  WMOleDrag in 'WMOleDrag.pas';
+
+end.

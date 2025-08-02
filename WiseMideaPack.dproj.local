@@ -1,0 +1,56 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<BorlandProject>
+	<Transactions>
+    <Transaction>1899-12-30 00:00:00.000.104,D:\User Data\Git\xe_lib\WiseMedia Tools\LAVFilterCLSID.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.471,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\Unit4.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.147,D:\User Data\Projects\XE6 Component\WiseMedia Tools\WMTimeLine_2.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.301,=D:\User Data\Git\xe_lib\WiseMedia Tools\LAVFilterCLSID.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.165,=D:\User Data\Git\xe_lib\WiseMedia Tools\WMTools.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.083,=D:\User Data\Git\xe_lib\WiseMedia Tools\WMImage.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.129,=D:\User Data\Git\xe_lib\WiseMedia Tools\WMControls.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.843,D:\User Data\Git\xe_lib\WiseMedia Tools\WMTools.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.272,D:\User Data\Git\xe_lib\WiseMedia Tools\WMImage.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.106,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMControls.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.775,=D:\User Data\Projects\XE6 Component\WiseMedia Tools\WMTimeLine.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.513,D:\User Data\Projects\XE6 Component\WiseMedia Tools\WMTimeLine.pas=D:\User Data\Projects\XE6 Component\WiseMedia Tools\WMTimeLine_2.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.088,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMEditor.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.684,D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMEditor.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.788,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMTools.inc</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.957,D:\User Data\Git\xe_lib\WiseMedia Tools\WMPlanner.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.448,D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMControls.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.959,=D:\User Data\Git\xe_lib\WiseMedia Tools\Unit3.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.930,D:\User Data\Git\xe_lib\WiseMedia Tools\WMMultiLanguage.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.983,D:\User Data\Git\xe_lib\WiseMedia Tools\WMControls.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.133,=D:\User Data\Git\xe_lib\WiseMedia Tools\WMTimeLine.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.027,D:\User Data\Git\xe_lib\WiseMedia Tools\WMTimeLine.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.806,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\Unit3.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.084,=dcWiseMediaPack.dcp</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.514,D:\User Data\Projects\XE4 Component\WiseMedia Tools\WiseMediaReg.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.085,=dcGMSTools.dcp</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.903,D:\User Data\Git\xe_lib\WiseMedia Tools\WMMediaTypeEditor.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.874,D:\User Data\Git\xe_lib\WiseMedia Tools\WMBaseFilterEditor.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.161,=dcGMSTools.dcp</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.652,D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMBaseClass.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.557,D:\User Data\Git\xe_lib\WiseMedia Tools\WMUtils.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.052,=D:\User Data\Git\xe_lib\WiseMedia Tools\WMBaseClass.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.117,=D:\User Data\Git\xe_lib\WiseMedia Tools\WMOleDrag.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.195,=D:\User Data\Git\xe_lib\WiseMedia Tools\WMUtils.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.058,D:\User Data\Git\xe_lib\WiseMedia Tools\WMBaseClass.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.782,=D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMBaseClass.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.350,D:\User Data\Projects\XE4 Component\WiseMedia Tools\WMBaseClass.pas=</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.983,=D:\User Data\Git\xe_lib\LAVFilters Header\LAVFilterCLSID.pas</Transaction>
+    <Transaction>1899-12-30 00:00:00.000.958,D:\User Data\Git\xe_lib\LAVFilters Header\LAVFilterCLSID.pas=</Transaction>
+  </Transactions>
+	<ProjectSortOrder AutoSort="0" SortType="0">
+    <File Path="WMControls.pas"/>
+    <File Path="WMOleDrag.pas"/>
+    <File Path="WMProfileUtils.pas"/>
+    <File Path="WMTimeLine.pas"/>
+    <File Path="WMTools.inc"/>
+    <File Path="WMTools.pas"/>
+    <File Path="WMUtils.pas"/>
+    <File Path="rtl.dcp"/>
+    <File Path="vcl.dcp"/>
+    <File Path="vclimg.dcp"/>
+  </ProjectSortOrder>
+</BorlandProject>

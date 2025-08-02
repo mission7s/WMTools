@@ -1,0 +1,7509 @@
+{
+    TWMTimeLine - draws lines with scale indications
+    Copyright (C) 2001  JWB Software
+
+    This library is free software; you can redistribute it and/or
+    modify it under the terms of the GNU Lesser General Public
+    License as published by the Free Software Foundation; either
+    version 2.1 of the License, or (at your option) any later version.
+
+    This library is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    Lesser General Public License for more details.
+
+    You should have received a copy of the GNU Lesser General Public
+    License along with this library; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+
+    Web:   http://people.zeelandnet.nl/famboek/scaleline/
+    Email: jwbsoftware@zeelandnet.nl
+}
+
+unit WMTimeLine;
+
+interface
+
+uses
+  Controls, Math, Classes, Windows, Messages, SysUtils, Dialogs, Graphics, Forms,
+  WMUtils, WMControls, CMEdit;
+
+type
+  TGradientOrientation = (grHrizontal, grVertical);
+
+  TTimeBar = class;
+  TTimeBarProperty = class;
+  TCompositionBarProperty = class;
+
+  TDragControl = class;
+  TGroup = class;
+  TVideoGroup = class;
+  TAudioGroup = class;
+
+  TTrack = class;
+  TTracks = class;
+  TComposition = class;
+  TVideoComposition = class;
+  TAudioComposition = class;
+
+  TGroupBar = class;
+  TVideoGroupBar = class;
+  TAudioGroupBar = class;
+  TCompositionBar = class;
+  TVideoCompositionBar = class;
+  TAudioCompositionBar = class;
+  TControlBar = class;
+
+  THorzScrollThread = class;
+
+  TWMTimeLine = class;
+
+  TTLFrameNumberNotifyEvent = procedure(Sender: TObject; FrameNumber: Integer) of object;
+  TVideoGroupDrawEvent = procedure(Sender: TObject; Panel: TVideoComposition;
+    Index: Integer) of object;
+  TAudioGroupDrawEvent = procedure(Sender: TObject; Panel: TAudioComposition;
+    Index: Integer) of object;
+  TTLScrollEvent = procedure(Sender: TObject; Message: TWMHScroll) of object;
+
+  TTLHitTest = (htVideoBlank, htAudioBlank, htVideoComp, htAudioComp, htVideoScroll, htAudioScroll,
+                htVideoBarBlank, htAudioBarBlank, htVideoCompBar, htAudioCompBar, htTimecodeBar,
+                htGroupVertSplit, htVideoCompSplit, htAudioCompSplit, htCompHorzSplit,
+                htHorzScroll, htTimeZone, htRail, htRailLine, htToLeft, htToRight, htNowhere);
+
+  TTLHitTests = set of TTLHitTest;
+
+  TTLViewStyle = (vsCaption, vsThumbnail);
+
+  TCompositionInfo = record
+    CompositionBar: TCompositionBar;
+    Composition: TComposition;
+  end;
+  PCompositionInfo = ^TCompositionInfo;
+
+  TWMTimeLine = class(TCustomControl)
+  private
+    { Private declarations }
+    FCompositionBarProperty: TCompositionBarProperty;
+
+    FTimeBar: TTimeBar;
+    FTimeBarProperty: TTimeBarProperty;
+    FHorzScrollThread: THorzScrollThread;
+
+    FLineDC: HDC;
+    FLineBrush: TBrush;
+    FLinePrevBrush: HBrush;
+    FLineBitmap: TBitmap;
+    FLineDrawed: Boolean;
+
+    FRailDC: HDC;
+    FRailBrush: TBrush;
+    FRailPrevBrush: HBrush;
+    FRailBitmap: TBitmap;
+    FRailLineBitmap: TBitmap;
+    FRailDrawed: Boolean;
+    FRailDrawPossible: Boolean;
+    FRailRect: TRect;
+    FRailLineRect: TRect;
+    FRailXPos: Integer;
+    FRailInnered: Boolean;
+    FRailPainted: Boolean;
+
+    FDragSelectRect: TRect;
+    FDragSelectDC: HDC;
+    FDragSelectBrush: TBrush;
+    FDragSelectPrevBrush: HBrush;
+    FDragSelectPossible: Boolean;
+    FDragSelecting: Boolean;
+
+    FDragDC: HDC;
+    FDragBrush: TBrush;
+    FDragPrevBrush: HBrush;
+    FDragBitmap: TBitmap;
+    FDragDrawed: Boolean;
+    FDragObject: TDragObject;
+
+    FSplitDC: HDC;
+    FSplitBrush: TBrush;
+    FSplitPrevBrush: HBrush;
+    FSplitYPos: Integer;
+    FSplitXPos: Integer;
+
+    FGroupDefaultHeight: Integer;
+    FGroupHeightRate: Double;
+    FGroupVertSplitRect: TRect;
+    FGroupVertSplitInnered: Boolean;
+
+    FCompVertSplitBar: TCompositionBar;
+    FCompVertSplitInnered: Boolean;
+    FNewCompHeight: Integer;
+
+    FCompHorzSplitRect: TRect;
+    FCompHorzSplitInnered: Boolean;
+    FNewCompWidth: Integer;
+
+    FNowhereRect: TRect;
+
+    FActivated: Boolean;
+    FClickActivated: Boolean;
+    FDrawCompleted: Boolean;
+
+    FFrameNumber: Integer;
+    FMarkIn: Integer;
+    FMarkOut: Integer;
+
+    FVideoCount: Integer;
+    FAudioCount: Integer;
+
+    FVideoCompositionList: TList;
+    FAudioCompositionList: TList;
+
+    FDragControl: TDragControl;
+    FVideoGroup: TVideoGroup;
+    FAudioGroup: TAudioGroup;
+
+    FVideoGroupBar: TVideoGroupBar;
+    FAudioGroupBar: TAudioGroupBar;
+
+    FControlBar: TControlBar;
+
+    FSelectedTracks: TTracks;
+    FDragTracks: TTracks;
+    FDragOrgRect: TRect;
+    FDragSourceComp: TComposition;
+    FDragTargetComp: TComposition;
+    FDragSourcePoint: TPoint;
+    FDragTargetPoint: TPoint;
+    FDragHotSpotX: Integer;
+    FDragSaveHotSpotX: Integer;
+    FDragFrames: Integer;
+    FDragXPos: Integer;
+    FDragImage: TDragImageList;
+
+    FNewAppProc, FOldAppProc: TFarProc;
+
+    FOnFrameNumberChangedEvent: TTLFrameNumberNotifyEvent;
+    FOnFrameNumberSelectedEvent: TTLFrameNumberNotifyEvent;
+    FOnVideoGroupDrawEvent: TVideoGroupDrawEvent;
+    FOnAudioGroupDrawEvent: TAudioGroupDrawEvent;
+    FOnScrollEvent: TTLScrollEvent;
+    FOnSizeChangedEvent: TNotifyEvent;
+
+    function GetTimeBarProperty: TTimeBarProperty;
+    function GetCompositionBarProperty: TCompositionBarProperty;
+    function GetVideoComposition(Index: Integer): TVideoComposition;
+    function GetAudioComposition(Index: Integer): TAudioComposition;
+    function GetVideoCompositionBar(Index: Integer): TVideoCompositionBar;
+    function GetAudioCompositionBar(Index: Integer): TAudioCompositionBar;
+
+    function GetHorzScrollPos: Integer;
+    function GetHorzScrollMin: Integer;
+    function GetHorzScrollMax: Integer;
+
+    function GetVideoVertScrollPos: Integer;
+    function GetVideoVertScrollMin: Integer;
+    function GetVideoVertScrollMax: Integer;
+
+    function GetAudioVertScrollPos: Integer;
+    function GetAudioVertScrollMin: Integer;
+    function GetAudioVertScrollMax: Integer;
+
+    function GetSelectedTracks: TTracks;
+
+    procedure SetGroupDefaultHeight(const Value: Integer);
+    procedure SetTimeBarProperty(const Value: TTimeBarProperty);
+    procedure SetCompositionBarProperty(const Value: TCompositionBarProperty);
+    procedure SetFrameNumber(const Value: Integer);
+    procedure SetMarkIn(Value: Integer);
+    procedure SetMarkOut(Value: Integer);
+    procedure SetVideoCount(const Value: Integer);
+    procedure SetAudioCount(const Value: Integer);
+    procedure SetVideoComposition(Index: Integer; Value: TVideoComposition);
+    procedure SetAudioComposition(Index: Integer; Value: TAudioComposition);
+    procedure SetVideoCompositionBar(Index: Integer; Value: TVideoCompositionBar);
+    procedure SetAudioCompositionBar(Index: Integer; Value: TAudioCompositionBar);
+
+    procedure SetDragSelectRect(Value: TRect);
+    procedure SetSelectedTracks(Value: TTracks);
+
+    procedure IndexingVideoComposition;
+    procedure IndexingAudioComposition;
+
+    procedure CreateVideoComposition(ACount: Integer);
+    procedure CreateAudioComposition(ACount: Integer);
+
+    procedure UpdateScrollRange;
+
+    procedure AllocateLineDC;
+    procedure ReleaseLineDC;
+
+    procedure WMCreate(var Message: TWMCreate); message WM_CREATE;
+    procedure WMDestroy(var Message: TWMDestroy); message WM_DESTROY;
+    procedure WMHScroll(var Message: TWMHScroll); message WM_HSCROLL;
+    procedure WMSize(var Msg: TWMSize); message WM_SIZE;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure CMDrag(var Message: TCMDrag); message CM_DRAG;
+  protected
+    { Protected declarations }
+    procedure Paint; override;
+
+    procedure AdjustClientRect(var Rect: TRect); override;
+    procedure CreateParams(var Params: TCreateParams); override;
+    procedure CreateWnd; override;
+    procedure DestroyWindowHandle; override;
+    procedure NewAppWndProc(var Message: TMessage);
+
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+
+    procedure CMMouseEnter(var Message: TMessage); message CM_MOUSEENTER;
+    procedure CMMouseLeave(var Message: TMessage); message CM_MOUSELEAVE;
+
+    procedure DragTrackSelect;
+
+    procedure DrawLinePrev;
+    procedure DrawLineNext;
+
+    procedure DrawRailPrev;
+    procedure DrawRailNext;
+
+    procedure DrawDragSelectRect;
+
+    procedure DrawDragLinePrev;
+    procedure DrawDragLineNext;
+
+    procedure DrawVertSplit;
+    procedure CalcGroupVertSplitSize(Y: Integer);
+    procedure CalcCompVertSplitSize(Y: Integer);
+
+    procedure DrawHorzSplit;
+    procedure CalcCompHorzSplitSize(X: Integer);
+
+    function GetDragRect: TRect;
+    procedure CreateDragImage(ARect: TRect);
+    procedure DoStartDrag(var DragObject: TDragObject); override;
+    procedure DoDragOver(Source: TDragObject; X, Y: Integer; CanDrop: Boolean);
+    procedure DoDragDrop(Source: TObject; X, Y: Integer);
+    procedure DoEndDrag(Target: TObject; X, Y: Integer); override;
+    procedure DragOver(Source: TObject; X, Y: Integer; State: TDragState;
+      var Accept: Boolean); override;
+
+    property VideoCompositionList: TList read FVideoCompositionList;
+    property AudioCompositionList: TList read FAudioCompositionList;
+  public
+    { Public declarations }
+    constructor Create(AOwner: TComponent); override;
+    destructor Destroy; override;
+    procedure Invalidate; override;
+
+    function AddVideoComposition: TComposition;
+    function AddAudioComposition: TComposition;
+    function InsertAudioComposition(AIndex: Integer): TComposition;
+    function InsertVideoComposition(AIndex: Integer): TComposition;
+    procedure DeleteVideoComposition(AIndex: Integer);
+    procedure DeleteAudioComposition(AIndex: Integer);
+
+    function GetVideoCompositionHeight: Integer;
+    function GetAudioCompositionHeight: Integer;
+
+    function GetVideoCompositionBarHeight: Integer;
+    function GetAudioCompositionBarHeight: Integer;
+
+    function GetFrameNumberFromXPos(X: Integer): Integer;
+    function GetXPosFromFrameNumber(F: Integer): Integer;
+
+    function GetHitTestInfoAt(X, Y: Integer): TTLHitTests;
+    function GetCompositionAt(X, Y: Integer): TComposition;
+    function GetCompositionBarAt(X, Y: Integer): TCompositionBar;
+    function MoveDragComp(ATrack: TTrack; ACount: Integer): Boolean;
+    function GetGapComp(ASrcComp, ADestComp: TComposition): Integer;
+    function GetDragMinComp(AComp: TComposition): TComposition;
+    function GetDragMaxComp(AComp: TComposition): TComposition;
+
+    function GetTrackAt(X, Y: Integer): TTrack;
+    function TrackInRect(ATrack: TTrack; ARect: TRect): Boolean;
+    procedure TrackSeletedAll(Value: Boolean);
+
+    procedure ZoomToFit;
+
+    property FrameNumber: Integer read FFrameNumber write SetFrameNumber;
+    property MarkIn: Integer read FMarkIn write SetMarkIn;
+    property MarkOut: Integer read FMarkOut write SetMarkOut;
+
+    property TimeBar: TTimeBar read FTimeBar;
+    property VideoGroup: TVideoGroup read FVideoGroup;
+    property AudioGroup: TAudioGroup read FAudioGroup;
+    property VideoGroupBar: TVideoGroupBar read FVideoGroupBar;
+    property AudioGroupBar: TAudioGroupBar read FAudioGroupBar;
+
+    property VideoCompositions[Index: Integer]: TVideoComposition read GetVideoComposition write SetVideoComposition; default;
+    property AudioCompositions[Index: Integer]: TAudioComposition read GetAudioComposition write SetAudioComposition;
+
+    property VideoCompositionBars[Index: Integer]: TVideoCompositionBar read GetVideoCompositionBar write SetVideoCompositionBar;
+    property AudioCompositionBars[Index: Integer]: TAudioCompositionBar read GetAudioCompositionBar write SetAudioCompositionBar;
+
+    property RailXPos: Integer read FRailXPos write FRailXPos;
+    property RailDrawPossible: Boolean read FRailDrawPossible write FRailDrawPossible default False;
+
+    property HorzScrollPos: Integer read GetHorzScrollPos;
+    property HorzScrollMin: Integer read GetHorzScrollMin;
+    property HorzScrollMax: Integer read GetHorzScrollMax;
+
+    property VideoVertScrollPos: Integer read GetVideoVertScrollPos;
+    property VideoVertScrollMin: Integer read GetVideoVertScrollMin;
+    property VideoVertScrollMax: Integer read GetVideoVertScrollMax;
+
+    property AudioVertScrollPos: Integer read GetAudioVertScrollPos;
+    property AudioVertScrollMin: Integer read GetAudioVertScrollMin;
+    property AudioVertScrollMax: Integer read GetAudioVertScrollMax;
+
+    property DragSelecting: Boolean read FDragSelecting;
+    property DragSelectRect: TRect read FDragSelectRect write SetDragSelectRect;
+
+    property SelectedTracks: TTracks read GetSelectedTracks;// write SetSelectedTracks;
+    property DragTracks: TTracks read FDragTracks;
+  published
+    { Published declarations }
+    property Align;
+    property Anchors;
+    property ParentFont;
+    property TabStop;
+    property OnDragOver;
+//    property Color;
+
+    property GroupDefaultHeight: Integer read FGroupDefaultHeight write SetGroupDefaultHeight;
+    property TimeBarProperty: TTimeBarProperty read FTimeBarProperty write SetTimeBarProperty;
+    property CompositionBarProperty: TCompositionBarProperty read FCompositionBarProperty write SetCompositionBarProperty;
+    property VideoCount: Integer read FVideoCount write SetVideoCount default 1;
+    property AudioCount: Integer read FAudioCount write SetAudioCount default 1;
+
+    property OnFrameNumberChangedEvent: TTLFrameNumberNotifyEvent read FOnFrameNumberChangedEvent write FOnFrameNumberChangedEvent;
+    property OnFrameNumberSelectedEvent: TTLFrameNumberNotifyEvent read FOnFrameNumberSelectedEvent write FOnFrameNumberSelectedEvent;
+    property OnVideoGroupDrawEvent: TVideoGroupDrawEvent read FOnVideoGroupDrawEvent write FOnVideoGroupDrawEvent;
+    property OnAudioGroupDrawEvent: TAudioGroupDrawEvent read FOnAudioGroupDrawEvent write FOnAudioGroupDrawEvent;
+    property OnScrollEvent: TTLScrollEvent read FOnScrollEvent write FOnScrollEvent;
+    property OnSizeChangedEvent: TNotifyEvent read FOnSizeChangedEvent write FOnSizeChangedEvent;
+  end;
+
+  TTimeBarProperty = class(TPersistent)
+  private
+    FTimeLine: TWMTimeLine;
+
+    FHeight: Integer;
+    FFrameCount: Integer;
+    FFrameRate: Double;
+    FFrameStep: Integer;
+    FFrameGap: Integer;
+    FFrameSkip: Integer;
+
+    FBarGap: Integer;
+    FBarLarge: Integer;
+    FBarSmall: Integer;
+    FBarColor: TColor;
+
+    FColor: TColor;
+
+    FFont: TFont;
+
+    FRailImage: TPicture;
+
+    FSnap: Boolean;
+
+    procedure SetHeight(Value: Integer);
+
+    procedure SetFrameCount(Value: Integer);
+    procedure SetFrameRate(Value: Double);
+    procedure SetFrameStep(Value: Integer);
+    procedure SetFrameGap(Value: Integer);
+    procedure SetFrameSkip(Value: Integer);
+
+    procedure SetBarGap(Value: Integer);
+    procedure SetBarLarge(Value: Integer);
+    procedure SetBarSmall(Value: Integer);
+    procedure SetBarColor(Value: TColor);
+
+    procedure SetColor(Value: TColor);
+    procedure SetFont(Value: TFont);
+
+    procedure SetRailImage(Value: TPicture);
+    procedure SetSnap(Value: Boolean);
+
+    procedure FontChanged(Sender: TObject);
+  public
+    constructor Create(ATimeLine: TWMTimeLine);
+    destructor Destroy; override;
+
+    procedure Assign(Source: TPersistent); override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+  published
+    property Height: Integer read FHeight write SetHeight;
+
+    property FrameCount: Integer read FFrameCount write SetFrameCount;
+    property FrameRate: Double read FFrameRate write SetFrameRate;
+    property FrameStep: Integer read FFrameStep write SetFrameStep;
+    property FrameGap: Integer read FFrameGap write SetFrameGap;
+    property FrameSkip: Integer read FFrameSkip write SetFrameSkip;
+
+    property BarGap: Integer read FBarGap write SetBarGap;
+    property BarLarge: Integer read FBarLarge write SetBarLarge;
+    property BarSmall: Integer read FBarSmall write SetBarSmall;
+    property BarColor: TColor read FBarColor write SetBarColor;
+
+    property Color: TColor read FColor write SetColor;
+    property Font: TFont read FFont write SetFont;
+
+    property RailImage: TPicture read FRailImage write SetRailImage;
+
+    property Snap: Boolean read FSnap write SetSnap default True;
+  end;
+
+  TCompositionBarProperty = class(TPersistent)
+  private
+    FTimeLine: TWMTimeLine;
+
+    FMinWidth: Integer;
+    FMaxWidth: Integer;
+    FMinHeight: Integer;
+    FMaxHeight: Integer;
+    FWidth: Integer;
+    FCaptionHeight: Integer;
+
+    FColor: TColor;
+    FSelectedColor: TColor;
+
+    procedure SetMinWidth(Value: Integer);
+    procedure SetMaxWidth(Value: Integer);
+    procedure SetMinHeight(Value: Integer);
+    procedure SetMaxHeight(Value: Integer);
+    procedure SetWidth(Value: Integer);
+    procedure SetCaptionHeight(Value: Integer);
+
+    procedure SetColor(Value: TColor);
+    procedure SetSelectedColor(Value: TColor);
+  public
+    constructor Create(ATimeLine: TWMTimeLine);
+    destructor Destroy; override;
+
+    procedure Assign(Source: TPersistent); override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+  published
+    property MinWidth: Integer read FMinWidth write SetMinWidth;
+    property MaxWidth: Integer read FMaxWidth write SetMaxWidth;
+    property MinHeight: Integer read FMinHeight write SetMinHeight;
+    property MaxHeight: Integer read FMaxHeight write SetMaxHeight;
+    property Width: Integer read FWidth write SetWidth;
+    property CaptionHeight: Integer read FCaptionHeight write SetCaptionHeight;
+
+    property Color: TColor read FColor write SetColor;
+    property SelectedColor: TColor read FSelectedColor write SetSelectedColor;
+  end;
+
+  TTimeBar = class(TCustomControl)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+    FTimeZoneRect: TRect;
+    FTimecodeBarRect: TRect;
+
+    FFrameNumber: Integer;
+    FTimecodePanel: TWMPanel;
+    FTimecodeEdit: TCMEdit;
+
+    procedure SetFrameNumber(const Value: Integer);
+
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+  protected
+    { Protected declarations }
+    procedure AdjustClientRect(var Rect: TRect); override;
+
+    procedure DrawTime;
+    procedure DrawRail;
+    procedure Paint; override;
+
+    property FrameNumber: Integer read FFrameNumber write SetFrameNumber;
+  public
+    { Public declarations }
+    procedure CreateParams(var Params: TCreateParams); override;
+    constructor Create(ATimeLine: TWMTimeLine);
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+  published
+    { Published declarations }
+  end;
+
+  TDragControl = class(TCustomControl)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+
+    function GetDisplayRect: TRect;
+
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure CMDrag(var Message: TCMDrag); message CM_DRAG;
+  protected
+    { Protected declarations }
+    procedure Paint; override;
+    procedure DragOver(Source: TObject; X, Y: Integer; State: TDragState;
+      var Accept: Boolean); override;
+
+    constructor Create(ATimeLine: TWMTimeLine); virtual;
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+  public
+    { Public declarations }
+    property DisplayRect: TRect read GetDisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TGroup = class(TCustomControl)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+    FVScrollPos: Integer;
+    FVScrollMin: Integer;
+    FVScrollMax: Integer;
+
+    function GetDisplayRect: TRect;
+
+    procedure WMVScroll(var Message: TWMVScroll); message WM_VSCROLL;
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure CMDrag(var Message: TCMDrag); message CM_DRAG;
+  protected
+    { Protected declarations }
+    procedure CreateParams(var Params: TCreateParams); override;
+    procedure Paint; override;
+    procedure AdjustComposition; virtual;
+    procedure DragOver(Source: TObject; X, Y: Integer; State: TDragState;
+      var Accept: Boolean); override;
+
+    constructor Create(ATimeLine: TWMTimeLine); virtual;
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+    property VScrollPos: Integer read FVScrollPos;
+    property VScrollMin: Integer read FVScrollMin;
+    property VScrollMax: Integer read FVScrollMax;
+  public
+    { Public declarations }
+    property DisplayRect: TRect read GetDisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TVideoGroup = class(TGroup)
+  private
+    { Private declarations }
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+  protected
+    { Protected declarations }
+    procedure CreateParams(var Params: TCreateParams); override;
+    procedure Paint; override;
+
+    constructor Create(ATimeLine: TWMTimeLine); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    procedure AdjustComposition; override;
+
+    property TimeLine;
+    property DisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TAudioGroup = class(TGroup)
+  private
+    { Private declarations }
+    FHorzScrollPos: Integer;
+    FHorzScrollMin: Integer;
+    FHorzScrollMax: Integer;
+    FXScrollSaveMax: Integer;
+
+    procedure WMHScroll(var Message: TWMHScroll); message WM_HSCROLL;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+  protected
+    { Protected declarations }
+    procedure CreateParams(var Params: TCreateParams); override;
+    procedure Paint; override;
+
+    constructor Create(ATimeLine: TWMTimeLine); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    procedure AdjustComposition; override;
+
+    property TimeLine;
+    property DisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TTrackType = (ttVideo, ttAudio);
+
+  TTrack = class(TCollectionItem)
+  private
+    FTrackType: TTrackType;
+
+    // Unit is frame
+    FInPoint: Integer;
+    FOutPoint: Integer;
+    FDuration: Integer;
+
+    FOrgInPoint: Integer;
+    FOrgOutPoint: Integer;
+    FOrgDuration: Integer;
+
+    FFileName: String;
+    FSelected: Boolean;
+
+    FDragSourceComp: TComposition;
+    FDragTargetComp: TComposition;
+    FDragTargetIndex: Integer;
+
+    FDragInPoint: Integer;
+    FDragOutPoint: Integer;
+
+    function GetDisplayRect: TRect;
+    function GetDragRect: TRect;
+
+    procedure SetInPoint(const Value: Integer);
+    procedure SetOutPoint(const Value: Integer);
+    procedure SetDuration(const Value: Integer);
+
+    procedure SetFileName(const Value: String);
+    procedure SetSelected(const Value: Boolean);
+  protected
+    function GetComposition: TComposition;
+    procedure SetIndex(Value: Integer); override;
+
+    property DragSourceComp: TComposition read FDragSourceComp write FDragSourceComp;
+    property DragTargetComp: TComposition read FDragTargetComp write FDragTargetComp;
+    property DragTargetIndex: Integer read FDragTargetIndex write FDragTargetIndex;
+  public
+    constructor Create(ACollection: TCollection); override;
+    destructor Destroy; override;
+    procedure Assign(Source: TPersistent); override;
+
+    property Composition: TComposition read GetComposition;
+    property TrackType: TTrackType read FTrackType write FTrackType;
+
+    property InPoint: Integer read FInPoint write SetInPoint;
+    property OutPoint: Integer read FOutPoint write SetOutPoint;
+    property Duration: Integer read FDuration write SetDuration;
+
+    property OrgInPoint: Integer read FOrgInPoint write FOrgInPoint;
+    property OrgOutPoint: Integer read FOrgOutPoint write FOrgOutPoint;
+    property OrgDuration: Integer read FOrgDuration write FOrgDuration;
+
+    property FileName: String read FFileName write SetFileName;
+    property Selected: Boolean read FSelected write SetSelected;
+
+    property DragInPoint: Integer read FDragInPoint;
+    property DragOutPoint: Integer read FDragOutPoint;
+
+    property DisplayRect: TRect read GetDisplayRect;
+    property DragRect: TRect read GetDragRect;
+  end;
+
+  TTrackClass = class of TTrack;
+
+  TTracks = class(TCollection)
+  private
+    FComposition: TComposition;
+    function GetTrack(Index: Integer): TTrack;
+    procedure SetTrack(Index: Integer; Value: TTrack);
+  protected
+    function GetOwner: TPersistent; override;
+    procedure Update(Item: TCollectionItem); override;
+  public
+    constructor Create(AComposition: TComposition; ATrackClass: TTrackClass);
+    function Add: TTrack;
+    procedure Delete(Index: Integer);
+
+    property Composition: TComposition read FComposition;
+    property Items[Index: Integer]: TTrack read GetTrack write SetTrack; Default;
+  end;
+
+  TComposition = class(TCustomControl)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+    FGroup: TGroup;
+    FIndex: Integer;
+
+    FCompositionBar: TCompositionBar;
+
+    FTracks: TTracks;
+    FSelectedTrack: TTrack;
+
+    FCanvasBitmap: TBitmap;
+
+    function GetDisplayRect: TRect;
+
+    procedure SetTracks(Value: TTracks);
+    procedure SetSelectedTrack(Value: TTrack);
+    procedure SeletedAll(Value: Boolean);
+
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure CMDrag(var Message: TCMDrag); message CM_DRAG;
+  protected
+    { Protected declarations }
+//    procedure CreateParams(var Params: TCreateParams); override;
+    procedure DrawMark(ACanvas: TCanvas); virtual;
+    procedure DrawTrack(ACanvas: TCanvas; ATrack: TTrack); virtual;
+    procedure Paint; override;
+    procedure DragOver(Source: TObject; X, Y: Integer; State: TDragState;
+      var Accept: Boolean); override;
+
+    constructor Create(AGroup: TGroup; AIndex: Integer); virtual;
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+    property Group: TGroup read FGroup;
+    property CompositionBar: TCompositionBar read FCompositionBar;
+    property Tracks: TTracks read FTracks write SetTracks;
+    property SelectedTrack: TTrack read FSelectedTrack write SetSelectedTrack;
+    property CanvasBitmap: TBitmap read FCanvasBitmap;
+  public
+    { Public declarations }
+    property Index: Integer read FIndex;
+    property DisplayRect: TRect read GetDisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TVideoComposition = class(TComposition)
+  private
+    { Private declarations }
+  protected
+    { Protected declarations }
+    procedure DrawMark(ACanvas: TCanvas); override;
+    procedure Paint; override;
+
+    constructor Create(AGroup: TGroup; AIndex: Integer); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    property TimeLine;
+    property Group;
+    property CompositionBar: TCompositionBar read FCompositionBar;
+    property Tracks;
+    property SelectedTrack;
+  published
+    { Published declarations }
+  end;
+
+  TAudioComposition = class(TComposition)
+  private
+    { Private declarations }
+  protected
+    { Protected declarations }
+    procedure DrawMark(ACanvas: TCanvas); override;
+    procedure Paint; override;
+
+    constructor Create(AGroup: TGroup; AIndex: Integer); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    property TimeLine;
+    property Group;
+    property Tracks;
+    property SelectedTrack;
+  published
+    { Published declarations }
+  end;
+
+  TGroupBar = class(TCustomControl)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+
+    function GetDisplayRect: TRect;
+
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure CMDrag(var Message: TCMDrag); message CM_DRAG;
+  protected
+    { Protected declarations }
+    procedure CreateParams(var Params: TCreateParams); override;
+    procedure Paint; override;
+    procedure AdjustComposition; virtual;
+
+    constructor Create(ATimeLine: TWMTimeLine); virtual;
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+  public
+    { Public declarations }
+    property DisplayRect: TRect read GetDisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TVideoGroupBar = class(TGroupBar)
+  private
+    { Private declarations }
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+  protected
+    { Protected declarations }
+    procedure CreateParams(var Params: TCreateParams); override;
+    procedure Paint; override;
+
+    constructor Create(ATimeLine: TWMTimeLine); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    procedure AdjustComposition; override;
+
+    property TimeLine;
+    property DisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TAudioGroupBar = class(TGroupBar)
+  private
+    { Private declarations }
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+  protected
+    { Protected declarations }
+    procedure CreateParams(var Params: TCreateParams); override;
+    procedure Paint; override;
+
+    constructor Create(ATimeLine: TWMTimeLine); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    procedure AdjustComposition; override;
+
+    property TimeLine;
+    property DisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  TCompositionBar = class(TCustomControl)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+    FGroupBar: TGroupBar;
+    FIndex: Integer;
+
+    FComposition: TComposition;
+
+    FName: String;
+    FLocking: Boolean;
+    FSelected: Boolean;
+
+    FViewStyle: TTLViewStyle;
+    FHeight: Integer;
+    FSaveHeight: Integer;
+
+    function GetDisplayRect: TRect;
+
+    procedure SetName(Value: String);
+    procedure SetLocking(Value: Boolean);
+    procedure SetSelected(Value: Boolean);
+    procedure SetViewStyle(Value: TTLViewStyle);
+    procedure SetHeight(Value: Integer);
+
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+    procedure CMDrag(var Message: TCMDrag); message CM_DRAG;
+  protected
+    { Protected declarations }
+//    procedure CreateParams(var Params: TCreateParams); override;
+    procedure Paint; override;
+
+    constructor Create(AGroupBar: TGroupBar; AIndex: Integer); virtual;
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+    property GroupBar: TGroupBar read FGroupBar;
+    property Composition: TComposition read FComposition;
+  public
+    { Public declarations }
+    property Index: Integer read FIndex;
+    property Name: String read FName write SetName;
+    property Locking: Boolean read FLocking write SetLocking;
+    property Selected: Boolean read FSelected write SetSelected;
+
+    property DisplayRect: TRect read GetDisplayRect;
+    property ViewStyle: TTLViewStyle read FViewStyle write SetViewStyle;
+    property Height: Integer read FHeight write SetHeight;
+  published
+    { Published declarations }
+  end;
+
+  TVideoCompositionBar = class(TCompositionBar)
+  private
+    { Private declarations }
+  protected
+    { Protected declarations }
+    procedure Paint; override;
+
+    constructor Create(AGroupBar: TGroupBar; AIndex: Integer); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    property TimeLine;
+    property GroupBar;
+    property Composition: TComposition read FComposition;
+
+    property Name: String read FName write SetName;
+    property Locking: Boolean read FLocking write SetLocking;
+    property ViewStyle;
+  published
+    { Published declarations }
+  end;
+
+  TAudioCompositionBar = class(TCompositionBar)
+  private
+    { Private declarations }
+  protected
+    { Protected declarations }
+    procedure Paint; override;
+
+    constructor Create(AGroupBar: TGroupBar; AIndex: Integer); override;
+    destructor Destroy; override;
+  public
+    { Public declarations }
+    property TimeLine;
+    property GroupBar;
+
+    property Name: String read FName write SetName;
+    property Locking: Boolean read FLocking write SetLocking;
+    property ViewStyle;
+  published
+    { Published declarations }
+  end;
+
+  TControlBar = class(TCustomControl)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+
+    function GetDisplayRect: TRect;
+
+    procedure MouseDown(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure MouseMove(Shift: TShiftState; X, Y: Integer); override;
+    procedure MouseUp(Button: TMouseButton; Shift: TShiftState;
+      X, Y: Integer); override;
+    procedure WMEraseBkgnd(var Message: TWMEraseBkgnd); message WM_ERASEBKGND;
+  protected
+    { Protected declarations }
+    procedure Paint; override;
+
+    constructor Create(ATimeLine: TWMTimeLine); virtual;
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+  public
+    { Public declarations }
+    property DisplayRect: TRect read GetDisplayRect;
+  published
+    { Published declarations }
+  end;
+
+  THorzScrollThread = class(TThread)
+  private
+    { Private declarations }
+    FTimeLine: TWMTimeLine;
+    FScrollTerm: Integer;
+    procedure DoControl;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(AOwner: TWMTimeLine; AScrollTerm: Integer);
+    destructor Destroy; override;
+
+    property TimeLine: TWMTimeLine read FTimeLine;
+  end;
+
+implementation
+
+uses Types, ImgList, StrUtils;
+
+procedure GradientFillRect(Orient: TGradientOrientation; Canvas: TCanvas; Rect: TRect;
+                StarTColor, EndColor: TColor);
+var
+  Steps: Integer;
+  StartR, StartG, StartB, EndR, EndG, EndB: Byte;
+  CrrR, CrrG, CrrB: Double;
+  IncR, IncG, incB: Double;
+  I: Integer;
+begin
+  case Orient of
+    grHrizontal: Steps := Rect.Right - Rect.Left;
+    grVertical: Steps := Rect.Bottom - Rect.Top;
+  end;
+
+  StartR := GetRValue(StarTColor);  EndR := GetRValue(EndColor);
+  StartG := GetGValue(StarTColor);  EndG := GetGValue(EndColor);
+  StartB := GetBValue(StarTColor);  EndB := GetBValue(EndColor);
+
+  try
+    IncR := (EndR - StartR) / Steps;
+  except
+    IncR := 0;
+  end;
+  try
+    IncG := (EndG - StartG) / Steps;
+  except
+    IncG := 0;
+  end;
+  try
+    IncB := (EndB - StartB) / Steps;
+  except
+    IncB := 0;
+  end;
+
+  CrrR := StartR;
+  CrrG := StartG;
+  CrrB := StartB;
+
+  for I := Steps downto 0 do
+  begin
+    Canvas.Pen.Color := RGB(Round(CrrR), Round(CrrG), Round(CrrB));
+    case Orient of
+      grHrizontal:
+        begin
+          Canvas.MoveTo(Rect.Right - I, Rect.Top);
+          Canvas.LineTo(Rect.Right - I, Rect.Bottom);
+        end;
+      grVertical:
+        begin
+          Canvas.MoveTo(Rect.Left, Rect.Top + I);
+          Canvas.LineTo(Rect.Right, Rect.Top + I);
+        end;
+    end;
+    CrrR := CrrR + IncR;
+    CrrG := CrrG + IncG;
+    CrrB := CrrB + IncB;
+  end;
+end;
+
+constructor TWMTimeLine.Create(AOwner: TComponent);
+begin
+  inherited Create(AOwner);
+  ControlStyle := ControlStyle + [csOpaque];
+  FVideoCompositionList := TList.Create;
+  FVideoCount := 0;
+
+  FAudioCompositionList := TList.Create;
+  FAudioCount := 0;
+
+  FLineDrawed := False;
+  FRailDrawed := False;
+  FDragDrawed := False;
+
+  FRailXPos := -1;
+  FRailDrawPossible := True;
+  FGroupVertSplitInnered := False;
+  FGroupDefaultHeight := -1;
+
+  FRailPainted := False;
+  FActivated := False;
+  FClickActivated := False;
+  FDrawCompleted := False;
+//  FHorzScrollPos := 0;
+
+  FDragSelecting := False;
+  FDragSelectPossible := False;
+
+  FFrameNumber := 0;
+  FRailInnered := False;
+  FMarkIn := -1;
+  FMarkOut := -1;
+
+  FTimeBarProperty := TTimeBarProperty.Create(Self);
+  FCompositionBarProperty := TCompositionBarProperty.Create(Self);
+
+  FTimeBar := TTimeBar.Create(Self);
+  FDragControl := TDragControl.Create(Self);
+  FAudioGroup := TAudioGroup.Create(Self);
+  FVideoGroup := TVideoGroup.Create(Self);
+
+  FAudioGroupBar := TAudioGroupBar.Create(Self);
+  FVideoGroupBar := TVideoGroupBar.Create(Self);
+
+  FControlBar := TControlBar.Create(Self);
+
+  FHorzScrollThread := THorzScrollThread.Create(Self, 20);
+
+  FSelectedTracks := TTracks.Create(nil, TTrack);
+  FDragTracks := TTracks.Create(nil, TTrack);
+end;
+
+destructor TWMTimeLine.Destroy;
+var
+  I: Integer;
+  PComp: PCompositionInfo;
+begin
+  FSelectedTracks.Clear;
+  FSelectedTracks.Free;
+
+  FDragTracks.Clear;
+  FDragTracks.Free;
+
+  for I := FVideoCompositionList.Count - 1 downto 0 do
+    if Assigned(FVideoCompositionList[I]) then
+    begin
+      PComp := PCompositionInfo(FVideoCompositionList[I]);
+      PComp^.CompositionBar.Free;
+      PComp^.Composition.Free;
+      Dispose(PComp);
+    end;
+  FVideoCompositionList.Free;
+
+  for I := FAudioCompositionList.Count - 1  downto 0 do
+    if Assigned(FAudioCompositionList[I]) then
+    begin
+      PComp := PCompositionInfo(FAudioCompositionList[I]);
+      PComp^.CompositionBar.Free;
+      PComp^.Composition.Free;
+      Dispose(PComp);
+    end;
+  FAudioCompositionList.Free;
+
+  FHorzScrollThread.Terminate;
+  FDragControl.Free;
+  FVideoGroup.Free;
+  FAudioGroup.Free;
+  FVideoGroupBar.Free;
+  FAudioGroupBar.Free;
+  FTimeBar.Free;
+  FTimeBarProperty.Free;
+  FCompositionBarProperty.Free;
+  inherited Destroy;
+end;
+
+procedure TWMTimeLine.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+{  with Params do
+  begin
+    WindowClass.style := WindowClass.style and not (CS_HREDRAW or CS_VREDRAW);
+  end; }
+end;
+
+procedure TWMTimeLine.CreateWnd;
+begin
+  inherited;
+//  AllocateLineDC;
+  if not (csDesigning in ComponentState) then
+  begin
+//    if Application.MainForm = nil then
+    begin
+      FNewAppProc := MakeObjectInstance(NewAppWndProc);
+      FOldAppProc := Pointer(GetWindowLong(GetParentForm(Self).Handle, GWL_WNDPROC));
+      SetWindowLong(GetParentForm(Self).Handle, GWL_WNDPROC, Longint(FNewAppProc));
+    end;
+  end;
+
+end;
+
+procedure TWMTimeLine.DestroyWindowHandle;
+begin
+  if not(csDesigning in ComponentState) then
+  begin
+//    if Application.MainForm = nil then
+    begin
+      SetWindowLong(GetParentForm(Self).Handle, GWL_WNDPROC, Longint(FOldAppProc));
+      FreeObjectInstance(FNewAppProc);
+    end;
+  end;
+//  ReleaseLineDC;
+  inherited;
+end;
+
+procedure TWMTimeLine.AdjustClientRect(var Rect: TRect);
+var
+  BevelSize: Integer;
+begin
+  inherited AdjustClientRect(Rect);
+  UpdateScrollRange;
+  VideoGroup.AdjustComposition;
+  AudioGroup.AdjustComposition;
+  VideoGroupBar.AdjustComposition;
+  AudioGroupBar.AdjustComposition;
+  Invalidate;
+end;
+
+procedure TWMTimeLine.NewAppWndProc(var Message: TMessage);
+var
+  Form: TCustomForm;
+begin
+  with Message do
+  begin
+    case Msg of
+      WM_ACTIVATE:
+      begin
+        case TWMActivate(Message).Active of
+          WA_ACTIVE:
+            begin
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('WA_ACTIVE');
+//              FRailInnered := False;
+              FClickActivated := False;
+//              DrawRailNext;
+
+              FActivated := True;
+            end;
+          WA_CLICKACTIVE:
+            begin
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('WA_CLICKACTIVE');
+//              FRailInnered := False;
+              FRailDrawPossible := False;
+              FClickActivated := True;
+//DrawRailPrev;
+            end;
+          WA_INACTIVE:
+            begin
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('WA_INACTIVE');
+              FRailInnered := False;
+//              FRailDrawPossible := False;
+//              DrawRailNext;
+              FActivated := False;
+            end;
+        end;
+//        if TWMActivate(Message).Active then ShowMessage('Active')
+//        else ShowMessage('Deactive');
+      end;
+      WM_NCPAINT:
+      begin
+        FDrawCompleted := False;
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('WM_PAINT');
+//        FRailDrawPossible := False;
+//              DrawRailNext;
+      end;
+//      WM_ERASEBKGND: GetParentForm(Self).Caption := 'WM_ERASEBKGND';
+  {    WM_SETFOCUS:
+        begin
+          ShowMessage('1');
+  //        Form := GetParentForm(Self);
+  //        if (Form <> nil) and not Form.SetFocusedControl(Self) then Exit;
+        end;
+      WM_KILLFOCUS:
+          ShowMessage('2');
+  //      if csFocusing in ControlState then Exit;  }
+    end;
+    Result := CallWindowProc(FOldAppProc, GetParentForm(Self).Handle, Msg, wParam, lParam);
+  end;
+end;
+
+function TWMTimeLine.GetTimeBarProperty: TTimeBarProperty;
+begin
+  Result := FTimeBarProperty;
+end;
+
+function TWMTimeLine.GetCompositionBarProperty: TCompositionBarProperty;
+begin
+  Result := FCompositionBarProperty;
+end;
+
+function TWMTimeLine.GetVideoComposition(Index: Integer): TVideoComposition;
+begin
+  Result := nil;
+  if Index < 0 then exit;
+  if Index > FVideoCompositionList.Count - 1 then exit;
+
+  with PCompositionInfo(FVideoCompositionList[Index])^ do
+    Result := TVideoComposition(Composition);
+end;
+
+function TWMTimeLine.GetAudioComposition(Index: Integer): TAudioComposition;
+begin
+  Result := nil;
+  if Index < 0 then exit;
+  if Index > FAudioCompositionList.Count - 1 then exit;
+
+  with PCompositionInfo(FAudioCompositionList[Index])^ do
+    Result := TAudioComposition(Composition);
+end;
+
+function TWMTimeLine.GetVideoCompositionBar(Index: Integer): TVideoCompositionBar;
+begin
+  Result := nil;
+  if Index < 0 then exit;
+  if Index > FVideoCompositionList.Count - 1 then exit;
+
+  with PCompositionInfo(FVideoCompositionList[Index])^ do
+    Result := TVideoCompositionBar(CompositionBar);
+end;
+
+function TWMTimeLine.GetAudioCompositionBar(Index: Integer): TAudioCompositionBar;
+begin
+  Result := nil;
+  if Index < 0 then exit;
+  if Index > FAudioCompositionList.Count - 1 then exit;
+
+  with PCompositionInfo(FAudioCompositionList[Index])^ do
+    Result := TAudioCompositionBar(CompositionBar);
+end;
+
+function TWMTimeLine.GetHorzScrollPos: Integer;
+begin
+  Result := FAudioGroup.FHorzScrollPos;
+end;
+
+function TWMTimeLine.GetHorzScrollMin: Integer;
+begin
+  Result := FAudioGroup.FHorzScrollMin;
+end;
+
+function TWMTimeLine.GetHorzScrollMax: Integer;
+begin
+  Result := FAudioGroup.FHorzScrollMax;
+end;
+
+function TWMTimeLine.GetVideoVertScrollPos: Integer;
+begin
+  Result := FVideoGroup.FVScrollPos;
+end;
+
+function TWMTimeLine.GetVideoVertScrollMin: Integer;
+begin
+  Result := FVideoGroup.FVScrollMin;
+end;
+
+function TWMTimeLine.GetVideoVertScrollMax: Integer;
+begin
+  Result := FVideoGroup.FVScrollMax;
+end;
+
+function TWMTimeLine.GetAudioVertScrollPos: Integer;
+begin
+  Result := FAudioGroup.FVScrollPos;
+end;
+
+function TWMTimeLine.GetAudioVertScrollMin: Integer;
+begin
+  Result := FAudioGroup.FVScrollMin;
+end;
+
+function TWMTimeLine.GetAudioVertScrollMax: Integer;
+begin
+  Result := FAudioGroup.FVScrollMax;
+end;
+
+function TWMTimeLine.GetSelectedTracks: TTracks;
+var
+  I, J: Integer;
+  Track, SelectedTrack: TTrack;
+begin
+  FSelectedTracks.Clear;
+  for I := 0 to VideoCompositionList.Count - 1 do
+    for J := 0 to VideoCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := VideoCompositions[I].Tracks[J];
+      if Track.Selected then
+      begin
+        SelectedTrack := TTrack.Create(FSelectedTracks);
+        SelectedTrack.Assign(Track);
+      end;
+    end;
+
+  for I := 0 to AudioCompositionList.Count - 1 do
+    for J := 0 to AudioCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := AudioCompositions[I].Tracks[J];
+      if Track.Selected then
+      begin
+        SelectedTrack := TTrack.Create(FSelectedTracks);;
+        SelectedTrack.Assign(Track);
+      end;
+    end;
+  Result := FSelectedTracks;
+end;
+
+procedure TWMTimeLine.SetGroupDefaultHeight(const Value: Integer);
+var
+  NewGroupHeight: Integer;
+  VL, VT, VW, VH: Integer;
+  AL, AT, AW, AH: Integer;
+begin
+  if FGroupDefaultHeight <> Value then
+  begin
+    FGroupDefaultHeight := Value;
+    FGroupHeightRate := FGroupDefaultHeight / (ClientHeight - FTimeBarProperty.Height - GetSystemMetrics(SM_CYHSCROLL) - 2);
+    Perform(WM_SIZE, SIZE_RESTORED, MakeLParam(ClientWidth, ClientHeight));
+  end;
+end;
+
+procedure TWMTimeLine.SetTimeBarProperty(const Value: TTimeBarProperty);
+begin
+  FTimeBarProperty.Assign(Value);
+end;
+
+procedure TWMTimeLine.SetCompositionBarProperty(const Value: TCompositionBarProperty);
+begin
+  FCompositionBarProperty.Assign(Value);
+end;
+
+procedure TWMTimeLine.SetFrameNumber(const Value: Integer);
+var
+  L: Integer;
+  NewPos: Integer;
+begin
+  if FFrameNumber <> Value then
+  begin
+    FFrameNumber := Value;
+    TimeBar.FrameNumber := Value;
+    Invalidate;
+  end;
+end;
+
+procedure TWMTimeLine.SetMarkIn(Value: Integer);
+begin
+  if FMarkIn <> Value then
+  begin
+    FMarkIn := Value;
+    if FMarkIn >= FMarkOut then FMarkOut := FTimeBarProperty.FFrameCount;
+    Invalidate;
+  end;
+end;
+
+procedure TWMTimeLine.SetMarkOut(Value: Integer);
+begin
+  if FMarkOut <> Value then
+  begin
+    FMarkOut := Value;
+    if FMarkOut <= FMarkIn then FMarkIn := 0;
+    Invalidate;
+  end;
+end;
+
+procedure TWMTimeLine.SetVideoCount(const Value: Integer);
+begin
+  if Value < 1 then exit;
+
+  if FVideoCount <> Value then
+  begin
+    CreateVideoComposition(Value);
+    VideoGroup.AdjustComposition;
+    VideoGroupBar.AdjustComposition;
+  end;
+end;
+
+procedure TWMTimeLine.SetAudioCount(const Value: Integer);
+begin
+  if Value < 1 then exit;
+
+  if FAudioCount <> Value then
+  begin
+    CreateAudioComposition(Value);
+    AudioGroup.AdjustComposition;
+    AudioGroupBar.AdjustComposition;
+  end;
+end;
+
+procedure TWMTimeLine.SetVideoComposition(Index: Integer; Value: TVideoComposition);
+begin
+  VideoCompositions[Index].Assign(Value);
+end;
+
+procedure TWMTimeLine.SetAudioComposition(Index: Integer; Value: TAudioComposition);
+begin
+  AudioCompositions[Index].Assign(Value);
+end;
+
+procedure TWMTimeLine.SetVideoCompositionBar(Index: Integer; Value: TVideoCompositionBar);
+begin
+  VideoCompositionBars[Index].Assign(Value);
+end;
+
+procedure TWMTimeLine.SetAudioCompositionBar(Index: Integer; Value: TAudioCompositionBar);
+begin
+  AudioCompositionBars[Index].Assign(Value);
+end;
+
+procedure TWMTimeLine.SetDragSelectRect(Value: TRect);
+begin
+  if not EqualRect(FDragSelectRect, Value) then
+    FDragSelectRect := Value;
+end;
+
+procedure TWMTimeLine.SetSelectedTracks(Value: TTracks);
+begin
+  FSelectedTracks.Assign(Value);
+end;
+
+procedure TWMTimeLine.IndexingVideoComposition;
+var
+  I: Integer;
+begin
+  for I := 0 to VideoCompositionList.Count - 1 do
+  begin
+    VideoCompositionBars[I].FIndex  := I;
+    VideoCompositions[I].FIndex     := I;
+  end;
+end;
+
+procedure TWMTimeLine.IndexingAudioComposition;
+var
+  I: Integer;
+begin
+  for I := 0 to AudioCompositionList.Count - 1 do
+  begin
+    AudioCompositionBars[I].FIndex  := I;
+    AudioCompositions[I].FIndex     := I;
+  end;
+end;
+
+procedure TWMTimeLine.CreateVideoComposition(ACount: Integer);
+var
+  I: Integer;
+begin
+  if ACount <= 0 then exit;
+
+  if VideoCompositionList.Count < ACount then
+  begin
+    for I := VideoCompositionList.Count to ACount - 1 do
+      AddVideoComposition;
+  end
+  else if VideoCompositionList.Count > ACount then
+  begin
+    for I := VideoCompositionList.Count - 1 downto ACount do
+      DeleteVideoComposition(I);
+  end;
+end;
+
+procedure TWMTimeLine.CreateAudioComposition(ACount: Integer);
+var
+  I: Integer;
+  Panel: TAudioComposition;
+begin
+  if ACount <= 0 then exit;
+
+  if AudioCompositionList.Count < ACount then
+  begin
+    for I := AudioCompositionList.Count to ACount - 1 do
+      AddAudioComposition;
+  end
+  else if FAudioCompositionList.Count > ACount then
+  begin
+    for I := AudioCompositionList.Count - 1 downto ACount do
+      DeleteAudioComposition(I);
+  end;
+end;
+
+procedure TWMTimeLine.UpdateScrollRange;
+var
+  Pos, Min, Max: Int64;
+  HorzSI: TScrollInfo;
+  HorzVisible: Boolean;
+  ScrollInfo: TScrollInfo;
+begin
+  with FTimeBarProperty do
+  begin
+    // Audio Panel
+    with FAudioGroup do
+    begin
+      if ((FAudioGroup.ClientWidth - 2) < Trunc((FFrameCount / FFrameSkip) * FFrameGap)) then
+      begin
+        FHorzScrollMin := 0;
+        FHorzScrollMax := Trunc((FFrameCount / FFrameSkip) * FFrameGap);// - ClientWidth + 3;
+        FHorzScrollPos := GetScrollPos(Handle, SB_HORZ);
+        with ScrollInfo do
+        begin
+          cbSize := sizeof(TScrollInfo);
+          fMask := SIF_ALL;
+          nPage := ClientWidth - 2;
+          nMin := FHorzScrollMin;
+          nMax := FHorzScrollMax;
+
+          nPos := FHorzScrollPos;
+        end;
+        SetScrollInfo(Handle, SB_HORZ, ScrollInfo, true);
+
+//        SetScrollRange(Handle, SB_HORZ, FHorzScrollMin, FHorzScrollMax, True);
+        EnableScrollBar(Handle, SB_HORZ, ESB_ENABLE_BOTH);
+      end
+      else
+      begin
+        FHorzScrollPos := FHorzScrollMin;
+        FHorzScrollMin := 0;
+        FHorzScrollMax := 0;
+        SetScrollPos(Handle, SB_HORZ, FHorzScrollPos, False);
+        EnableScrollBar(Handle, SB_HORZ, ESB_DISABLE_BOTH);
+      end;
+
+      if FAudioGroup.ClientHeight < GetAudioCompositionHeight then
+      begin
+        FVScrollMin := 0;
+        FVScrollMax := GetAudioCompositionHeight;
+        FVScrollPos := GetScrollPos(Handle, SB_VERT);
+        with ScrollInfo do
+        begin
+          cbSize := sizeof(TScrollInfo);
+          fMask := SIF_ALL;
+          nPage := FAudioGroup.ClientHeight;
+          nMin := FVScrollMin;
+          nMax := FVScrollMax;
+
+          nPos := FVScrollPos;
+        end;
+        SetScrollInfo(Handle, SB_VERT, ScrollInfo, true);
+
+//        SetScrollRange(Handle, SB_VERT, FVScrollMin, FVScrollMax, True);
+        EnableScrollBar(Handle, SB_VERT, ESB_ENABLE_BOTH);
+      end
+      else
+      begin
+        FVScrollPos := FVScrollMin;
+        FVScrollMin := 0;
+        FVScrollMax := 0;
+        SetScrollPos(Handle, SB_VERT, FVScrollPos, False);
+        EnableScrollBar(Handle, SB_VERT, ESB_DISABLE_BOTH);
+      end;
+    end;
+
+    // Video Panel
+    with FVideoGroup do
+    begin
+      if FVideoGroup.ClientHeight < GetVideoCompositionHeight then
+      begin
+        GetScrollInfo(Handle, SB_VERT, ScrollInfo);
+        if (FVScrollMax = 0) or (FVScrollPos + ScrollInfo.nPage = FVScrollMax + 1) then
+          FVScrollPos := GetVideoCompositionHeight - FVideoGroup.ClientHeight + 1
+        else FVScrollPos := GetScrollPos(Handle, SB_VERT);
+        FVScrollMin := 0;
+        FVScrollMax := GetVideoCompositionHeight;
+        with ScrollInfo do
+        begin
+          cbSize := sizeof(TScrollInfo);
+          fMask := SIF_ALL;
+          nPage := FVideoGroup.ClientHeight;
+          nMin := FVScrollMin;
+          nMax := FVScrollMax;
+
+          nPos := FVScrollPos;
+        end;
+        SetScrollInfo(Handle, SB_VERT, ScrollInfo, true);
+
+//        SetScrollRange(Handle, SB_VERT, FVScrollMin, FVScrollMax, True);
+        EnableScrollBar(Handle, SB_VERT, ESB_ENABLE_BOTH);
+      end
+      else
+      begin
+        FVScrollPos := FVScrollMax;//GetVideoCompositionHeight - FVideoGroup.ClientHeight + 1;
+        FVScrollMin := 0;
+        FVScrollMax := 0;
+        SetScrollPos(Handle, SB_VERT, FVScrollPos, False);
+        EnableScrollBar(Handle, SB_VERT, ESB_DISABLE_BOTH);
+      end;
+    end;
+  end;
+end;
+
+procedure TWMTimeLine.AllocateLineDC;
+begin
+//  if FLineDC = 0 then
+    FLineDC := GetDCEx(Handle, 0, DCX_CACHE or DCX_CLIPSIBLINGS);
+//      or DCX_LOCKWINDOWUPDATE);
+
+  if FLineBrush = nil then
+  begin
+    FLineBrush := TBrush.Create;
+    FLineBrush.Color := clBtnFace;
+//{$IFDEF MSWINDOWS}
+//    FLineBrush.Bitmap := AllocPatternBitmap(clBlack, clGray);
+//{$ENDIF}
+//{$IFDEF LINUX}
+    FLineBrush.Color := clGray;
+//{$ENDIF}
+  end;
+  FLinePrevBrush := SelectObject(FLineDC, FLineBrush.Handle);
+
+  FRailDC := GetDCEx(Handle, 0, DCX_CACHE or DCX_CLIPSIBLINGS);
+
+  if FRailBrush = nil then
+  begin
+    FRailBrush := TBrush.Create;
+    FRailBrush.Color := clBtnFace;
+//{$IFDEF MSWINDOWS}
+//    FRailBrush.Bitmap := FTimeBarProperty.FRailImage.Bitmap;
+//{$ENDIF}
+//{$IFDEF LINUX}
+    FRailBrush.Color := clRed;
+//{$ENDIF}
+  end;
+  FRailPrevBrush := SelectObject(FRailDC, FRailBrush.Handle);
+
+  FDragSelectDC := GetDCEx(Handle, 0, DCX_CACHE or DCX_CLIPSIBLINGS
+    or DCX_LOCKWINDOWUPDATE);
+
+  if FDragSelectBrush = nil then
+  begin
+    FDragSelectBrush := TBrush.Create;
+//    FDragSelectBrush.Color := clBtnFace;
+//{$IFDEF MSWINDOWS}
+//    FRailBrush.Bitmap := FTimeBarProperty.FRailImage.Bitmap;
+//{$ENDIF}
+//{$IFDEF LINUX}
+    FDragSelectBrush.Style := bsClear;
+    FDragSelectBrush.Color := clGray;
+//{$ENDIF}
+  end;
+  FDragSelectPrevBrush := SelectObject(FDragSelectDC, FDragSelectBrush.Handle);
+
+  FDragDC := GetDCEx(Handle, 0, DCX_CACHE or DCX_CLIPSIBLINGS);
+
+  if FDragBrush = nil then
+  begin
+    FDragBrush := TBrush.Create;
+//    FDragSelectBrush.Color := clBtnFace;
+//{$IFDEF MSWINDOWS}
+//    FRailBrush.Bitmap := FTimeBarProperty.FRailImage.Bitmap;
+//{$ENDIF}
+//{$IFDEF LINUX}
+    FDragBrush.Color := clBlack;
+//{$ENDIF}
+  end;
+  FDragPrevBrush := SelectObject(FDragDC, FDragBrush.Handle);
+
+  FSplitDC := GetDCEx(Handle, 0, DCX_CACHE or DCX_CLIPSIBLINGS
+    or DCX_LOCKWINDOWUPDATE);
+//  if ResizeStyle = rsPattern then
+//  begin
+    if FSplitBrush = nil then
+    begin
+      FSplitBrush := TBrush.Create;
+{$IFDEF MSWINDOWS}
+      FSplitBrush.Bitmap := AllocPatternBitmap(clBlack, clWhite);
+{$ENDIF}
+{$IFDEF LINUX}
+      FBrush.Color := clGray;
+{$ENDIF}
+    end;
+    FSplitPrevBrush := SelectObject(FSplitDC, FSplitBrush.Handle);
+//  end;
+
+  FLineBitmap := TBitmap.Create;
+  FRailBitmap := TBitmap.Create;
+  FRailLineBitmap := TBitmap.Create;
+  FDragBitmap := TBitmap.Create;
+end;
+
+procedure TWMTimeLine.ReleaseLineDC;
+begin
+  if FLinePrevBrush <> 0 then
+    SelectObject(FLineDC, FLinePrevBrush);
+  ReleaseDC(Handle, FLineDC);
+  if FLineBrush <> nil then
+  begin
+    FLineBrush.Free;
+    FLineBrush := nil;
+  end;
+
+  if FRailPrevBrush <> 0 then
+    SelectObject(FRailDC, FRailPrevBrush);
+  ReleaseDC(Handle, FRailDC);
+  if FRailBrush <> nil then
+  begin
+    FRailBrush.Free;
+    FRailBrush := nil;
+  end;
+
+  if FDragSelectPrevBrush <> 0 then
+    SelectObject(FDragSelectDC, FDragSelectPrevBrush);
+  ReleaseDC(Handle, FDragSelectDC);
+  if FDragSelectBrush <> nil then
+  begin
+    FDragSelectBrush.Free;
+    FDragSelectBrush := nil;
+  end;
+
+  if FDragPrevBrush <> 0 then
+    SelectObject(FDragDC, FDragPrevBrush);
+  ReleaseDC(Handle, FDragDC);
+  if FDragBrush <> nil then
+  begin
+    FDragBrush.Free;
+    FDragBrush := nil;
+  end;
+
+  if FSplitPrevBrush <> 0 then
+    SelectObject(FSplitDC, FSplitPrevBrush);
+  ReleaseDC(Handle, FSplitDC);
+  if FSplitBrush <> nil then
+  begin
+    FSplitBrush.Free;
+    FSplitBrush := nil;
+  end;
+
+  FLineBitmap.Free;
+  FRailBitmap.Free;
+  FRailLineBitmap.Free;
+  FDragBitmap.Free;
+end;
+
+procedure TWMTimeLine.WMCreate(var Message: TWMCreate);
+begin
+  inherited;
+  AllocateLineDC;
+end;
+
+procedure TWMTimeLine.WMDestroy(var Message: TWMDestroy);
+begin
+  inherited;
+  ReleaseLineDC;
+end;
+
+procedure TWMTimeLine.WMHScroll(var Message: TWMHScroll);
+var
+//  Key: TDBCtrlGridKey;
+  SI: TScrollInfo;
+  ScrollUnit: Integer;
+  NewPos: Longint;
+  P: TPoint;
+  HotSpotX: Integer;
+begin
+  with FAudioGroup, FTimeBarProperty do
+  begin
+    if (FHorzScrollMin = 0) and (FHorzScrollMax = 0) then exit;
+
+    SI.cbSize := sizeof(SI);
+    SI.fMask := SIF_ALL;
+    GetScrollInfo(Handle, SB_HORZ, SI);
+    ScrollUnit := FFrameStep * FFrameGap;
+
+    NewPos := FHorzScrollPos;
+    case Message.ScrollCode of
+      SB_LEFT: NewPos := FHorzScrollMin;
+      SB_RIGHT: NewPos := FHorzScrollMax;
+      SB_PAGELEFT: Dec(NewPos, (ClientWidth div ScrollUnit) * ScrollUnit);
+      SB_PAGERIGHT: Inc(NewPos, (ClientWidth div ScrollUnit) * ScrollUnit);
+      SB_LINELEFT: Dec(NewPos, ScrollUnit);
+      SB_LINERIGHT: Inc(NewPos, ScrollUnit);
+      SB_THUMBTRACK, SB_THUMBPOSITION: NewPos := SI.nTrackPos;
+    end;
+    if NewPos < FHorzScrollMin then NewPos := FHorzScrollMin;
+    if NewPos > FHorzScrollMax - SI.nPage + 1 then NewPos := FHorzScrollMax - SI.nPage + 1;
+
+    if FHorzScrollPos = NewPos then exit;
+
+    SetScrollPos(Handle, SB_HORZ, NewPos, True);
+// Reapint, Invalidate 모두 사용해야 끊김없는 스크롤 처리 됨
+//    Self.Repaint;
+//    Self.Invalidate;
+//---
+
+{    if FDragImage <> nil then
+    begin
+      Dec(FDragSourcePoint.X, NewPos - FHorzScrollPos);
+      FDragImage.HideDragImage;
+    end;
+    if DragSelecting then
+    begin
+      Dec(FDragSelectRect.Left, NewPos - FHorzScrollPos);
+    DragTrackSelect;
+    end; }
+    FHorzScrollPos := NewPos;
+    Self.Repaint;
+//    Self.Invalidate;
+    if Assigned(FOnScrollEvent) then
+      FOnScrollEvent(Self, Message);
+  end;
+end;
+
+procedure TWMTimeLine.WMSize(var Msg: TWMSize);
+var
+  A: Integer;
+FullRgn, ClientRgn, ButtonRgn: THandle;
+Margin, X, Y: Integer;
+NewGroupHeight: Integer;
+  L, T, W, H: Integer;
+  VL, VT, VW, VH: Integer;
+  AL, AT, AW, AH: Integer;
+begin
+  inherited;
+  L := 0;
+  T := 0;
+  W := Msg.Width - GetSystemMetrics(SM_CXVSCROLL);
+  H := FTimeBarProperty.Height;
+
+  FTimeBar.SetBounds(L, T, W, H);
+{  FTimeBar.Width := Msg.Width - GetSystemMetrics(SM_CXVSCROLL);
+//  FTimeBar.Height := Msg.Height - GetSystemMetrics(SM_CYHSCROLL);
+  FTimeBar.Height := FTimeBarProperty.Height;  }
+
+  FTimeBar.FTimeZoneRect := FTimeBar.ClientRect;
+  FTimeBar.FTimeZoneRect.Left := FCompositionBarProperty.Width + 1;
+
+  FTimeBar.FTimecodeBarRect := FTimeBar.ClientRect;
+  FTimeBar.FTimecodeBarRect.Right := FCompositionBarProperty.Width;
+
+  FNowhereRect := FTimeBar.ClientRect;
+  FNowhereRect.Left   := FTimeBar.ClientWidth;
+  FNowhereRect.Right  := ClientWidth;
+
+//  else
+//    FGroupDefaultHeight := Trunc(((Msg.Height - FTimeBarProperty.Height - GetSystemMetrics(SM_CYHSCROLL) - 2) div 2)/ FVideoGroup.Height * FGroupDefaultHeight);
+
+  L := FCompositionBarProperty.Width + 1;
+  T := FTimeBarProperty.Height + 1;
+  W := Msg.Width - FCompositionBarProperty.Width - 2 - GetSystemMetrics(SM_CXVSCROLL);
+  H := Msg.Height - FTimeBarProperty.Height - GetSystemMetrics(SM_CYHSCROLL) - 2;
+
+  FDragControl.SetBounds(L, T, W, H);
+
+  NewGroupHeight := (Msg.Height - FTimeBarProperty.Height - GetSystemMetrics(SM_CYHSCROLL) - 2) div 2;
+  if FGroupDefaultHeight < 0 then
+  begin
+    FGroupDefaultHeight := NewGroupHeight;
+  end
+  else FGroupDefaultHeight := Round((Msg.Height - FTimeBarProperty.Height - GetSystemMetrics(SM_CYHSCROLL) - 2) * FGroupHeightRate);
+    FGroupHeightRate := FGroupDefaultHeight / (Msg.Height - FTimeBarProperty.Height - GetSystemMetrics(SM_CYHSCROLL) - 2);
+
+  VL := FCompositionBarProperty.Width + 1;
+  VT := FTimeBarProperty.Height;
+  VW := ClientWidth - FCompositionBarProperty.Width - 2;
+  VH := FGroupDefaultHeight;
+
+  AL := FCompositionBarProperty.Width + 1;
+  AT := FTimeBarProperty.Height + FGroupDefaultHeight + 2;
+  AW := ClientWidth - FCompositionBarProperty.Width - 2;
+  AH := ClientHeight - FTimeBarProperty.Height - FGroupDefaultHeight - 2;
+
+  FVideoGroup.SetBounds(VL, VT, VW, VH);
+  FAudioGroup.SetBounds(AL, AT, AW, AH);
+
+  VL := 1;
+  VW := FCompositionBarProperty.Width;
+
+  AL := 1;
+  AW := FCompositionBarProperty.Width;
+  AH := AH - GetSystemMetrics(SM_CXVSCROLL) - 1;
+
+  FVideoGroupBar.SetBounds(VL, VT, VW, VH);
+  FAudioGroupBar.SetBounds(AL, AT, AW, AH);
+
+  FControlBar.SetBounds(AL, AT + AH, AW, GetSystemMetrics(SM_CXVSCROLL));
+
+
+
+{  FVideoGroup.Width := Msg.Width - FBarWidth - 2;// - GetSystemMetrics(SM_CXVSCROLL);
+  FAudioGroup.Width := Msg.Width - FBarWidth - 2;// - GetSystemMetrics(SM_CXVSCROLL);
+
+  FVideoGroup.Height := FGroupDefaultHeight;//(Msg.Height - FTimeBarProperty.Height - GetSystemMetrics(SM_CYHSCROLL) - 2) div 2;
+  FAudioGroup.Height := Msg.Height - FTimeBarProperty.Height - FVideoGroup.Height - 2;// - + GetSystemMetrics(SM_CXHSCROLL);
+  FVideoGroup.Left := FBarWidth + 1;
+  FAudioGroup.Left := FBarWidth + 1;
+  FVideoGroup.Top := FTimeBarProperty.Height;
+  FAudioGroup.Top := FTimeBarProperty.Height + FVideoGroup.Height + 2;
+
+  FVideoGroupBar.Width := BarWidth;
+  FAudioGroupBar.Width := BarWidth;
+
+  FVideoGroupBar.Height := FVideoGroup.Height;
+  FAudioGroupBar.Height := FAudioGroup.Height;
+  FVideoGroupBar.Left := 1;
+  FAudioGroupBar.Left := 1;
+  FVideoGroupBar.Top := FVideoGroup.Top;
+  FAudioGroupBar.Top := FAudioGroup.Top; }
+
+  FGroupVertSplitRect := Rect(0, FVideoGroup.Top + FVideoGroup.Height, FCompositionBarProperty.Width, FAudioGroup.Top);
+  FCompHorzSplitRect  := Rect(FCompositionBarProperty.Width - 4, FTimeBarProperty.Height, FCompositionBarProperty.Width + 1, ClientHeight - GetSystemMetrics(SM_CYHSCROLL));
+
+//  FSaveHeight := FGroupDefaultHeight;
+//  FCompVertSplitRect  := Rect(BarWidth - 5, FTimeBarProperty.Height, BarWidth + 5, ClientHeight);
+//  FCompHorzSplitRect  := Rect(TRect;
+{  FRailXPoster.Width := FTimeBarProperty.RailImage.Width;
+  FRailXPoster.Height := Msg.Height - FTimeBar.Height - GetSystemMetrics(SM_CXHSCROLL) + FTimeBarProperty.RailImage.Height - 1;
+  FRailXPoster.Top := FTimeBar.Height - FTimeBarProperty.RailImage.Height;
+//  FRailXPoster.Invalidate;
+
+with FRailXPoster do
+begin
+Margin := (Width - ClientWidth) div 2;
+FullRgn := CreateRectRgn(0, 0, Width, Height);
+X := Margin;
+Y := Height - ClientHeight - Margin;
+ClientRgn := CreateRectRgn(X, Y, X + ClientWidth, Y + ClientHeight);
+CombineRgn(FullRgn, FullRgn, ClientRgn, RGN_DIFF);
+
+//*******************************************************************************
+// 여기에서 보여주고 싶은 컨트롤의 역역은 투명한 영역에서 제외를 한다.
+// 아래의 코드는 폼에 버튼이 하나 있다는 설정하에 코딩한 것임.
+// 보여주고 싶은 컨트롤의 영역은 아래의 코드를 참고해서 모두 제거해 주어야함.
+{X := X + FTimeBarProperty.RailImage.Width div 2;
+Y := Y; }
+{ButtonRgn := CreateRectRgn(0, 0, Width, FTimeBarProperty.RailImage.Height);
+CombineRgn(FullRgn, FullRgn, ButtonRgn, RGN_OR);
+
+ButtonRgn := CreateRectRgn(FTimeBarProperty.RailImage.Height, FTimeBarProperty.RailImage.Width div 2 - 1, FTimeBarProperty.RailImage.Width div 2 - 1, Height);
+CombineRgn(FullRgn, FullRgn, ButtonRgn, RGN_OR);
+//*******************************************************************************
+
+// 새로운 윈도 영역을 설정
+SetWindowRgn(Handle, FullRgn, True);
+end; }
+
+
+{  UpdateScrollRange;
+  AdjustVideoCompositions;
+  AdjustAudioCompositions;
+  Invalidate; }
+
+//  Paint;
+{  FVideoGroup.Paint;
+  FAudioGroup.Paint;
+
+  VideoCompositions[0].Paint;
+  FTimeBar.Paint; }
+//  if UseRightToLeftAlignment then Invalidate;
+
+  if Assigned(FOnSizeChangedEvent) then FOnSizeChangedEvent(Self);
+end;
+
+procedure TWMTimeLine.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  DC, MemDC: HDC;
+  MemBitmap, OldBitmap: HBITMAP;
+  PS: TPaintStruct;
+  R: TRect;
+begin
+Canvas.Brush.Color := $0097A3A5;
+  R := ClientRect;
+  R.Right  := R.Right - GetSystemMetrics(SM_CXVSCROLL);
+  R.Bottom := R.Bottom - GetSystemMetrics(SM_CYHSCROLL);
+    FrameRect(Message.DC, R, Canvas.Brush.Handle);
+    R := ClientRect;
+    R.Left := R.Left + 1;
+    R.Right := R.Right - 1;
+    R.Top := FVideoGroup.Top + FVideoGroup.Height - 1;;
+    R.Bottom := FAudioGroup.Top;
+
+    FillRect(Message.DC, R, Canvas.Brush.Handle);
+
+    R := ClientRect;
+    R.Bottom := FTimeBarProperty.Height;
+    R.Left := FTimeBar.Width;
+
+    FillRect(Message.DC, R, Canvas.Brush.Handle);
+
+{    R := ClientRect;
+    R.Top := R.Bottom - GetSystemMetrics(SM_CYHSCROLL);
+    R.Left := FTimeBar.Width;
+
+    FillRect(Message.DC, R, Canvas.Brush.Handle); }
+
+    Message.Result := 0;
+//    Draw;
+//    Message.Result := 1;
+//    DefaultHandler(Message);
+end;
+
+procedure TWMTimeLine.CMDrag(var Message: TCMDrag);
+begin
+  inherited;
+  with Message, DragRec^ do
+    case DragMessage of
+      dmDragMove: with ScreenToClient(Pos) do DoDragOver(Source, X, Y, Message.Result <> 0);
+      dmDragEnter:
+        begin
+//          if FDragImage <> nil then
+          begin
+
+           with ScreenToClient(Pos) do begin
+//      CreateDragImage(FDragOrgRect);
+//      FDragImage.SetDragImage(0, X, Y - FDragOrgRect.Top);
+//      FDragImage.ShowDragImage;// BeginDrag(Handle, X, Y);
+//      FDragSourcePoint := Point(X, Y);
+//             FDragImage.BeginDrag(Handle, X, Y);
+             end;
+//            FDragImage.ShowDragImage;
+          end;
+{          GetCursorPos(P);
+          P := ScreenToClient(P);
+          Application.MainForm.Caption := Format('X : %d, Y : %d', [P.X, P.Y]);
+          //
+          if (P.X < 0) or (P.X > Width) or (P.Y < 0) or (P.Y > Height) then  }
+//          Application.MainForm.Caption := '';
+          FDragObject := TDragObject(Source);
+        end;
+      dmDragCancel:
+        begin
+          if FDragObject <> nil then FDragObject := nil;
+        end;
+      dmDragLeave:
+        begin
+//          if FDragImage <> nil then
+          begin
+//            with ScreenToClient(Pos) do
+//              if Pos.X <= 0 then
+            DrawDragLinePrev;
+            FDragImage.HideDragImage;
+//            with ScreenToClient(Pos) do FDragImage.EndDrag;
+//      FDragImage.HideDragImage;// EndDrag;
+//      FDragImage.Free;
+//      FDragImage := nil;
+          end;
+          if FDragObject <> nil then FDragObject := nil;
+        end;
+      dmDragDrop:
+        begin
+          with ScreenToClient(Pos) do DoDragDrop(Target, X, Y);
+          if FDragObject <> nil then FDragObject := nil;
+        end;
+    end
+end;
+
+procedure TWMTimeLine.Paint;
+var
+  L, T, W, H: Integer;
+  R: TRect;
+begin
+  R := ClientRect;
+  Canvas.Brush.Color := $00797979;
+  Canvas.FrameRect(R);
+
+  R := ClientRect;
+  InflateRect(R, -1, -1);
+  R.Bottom := TimeBarProperty.Height;
+  R.Left := TimeBar.Width;
+  Canvas.Brush.Color := $0097A3A5;
+  Canvas.FillRect(R);
+
+  R := ClientRect;
+  R.Left := R.Left + 1;
+  R.Right := R.Right - 1;
+  R.Top := VideoGroup.Top + VideoGroup.ClientHeight;
+  R.Bottom := AudioGroup.Top;
+  Canvas.Brush.Color := $0097A3A5;
+  Canvas.FillRect(R);
+end;
+
+procedure TWMTimeLine.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  SplitPos: Integer;
+  P: TPoint;
+  I, J, V, InXPos, OutXPos: Integer;
+  R: TRect;
+  VTrack: TTrack;
+  ATrack: TTrack;
+  NewSelected: TTrack;
+  HitTests: TTLHitTests;
+begin
+  inherited MouseDown(Button, Shift, X, Y);
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('MouseDown');
+  HitTests := GetHitTestInfoAt(X, Y);
+  if Button = mbLeft then
+  begin
+{    SetFocus;
+    SplitPos := GetXPosFromFrameNumber(FrameNumber);
+
+    GetCursorPos(P);
+    P := FAudioGroup.ScreenToClient(P);
+    if InRange(P.X, 1, FAudioGroup.ClientWidth - 1) and InRange(P.X, SplitPos - 5, SplitPos + 5) then
+    begin
+      FRailInnered := True;
+
+      DrawLinePrev;
+      DrawRailPrev;
+      FFrameNumber := GetFrameNumberFromXPos(X);
+      DrawRailNext;
+    end  }
+    if (htGroupVertSplit in HitTests) then
+    begin
+      FGroupVertSplitInnered := True;
+      FSplitYPos := FGroupVertSplitRect.Top;
+      DrawVertSplit;
+    end
+    else if (htCompHorzSplit in HitTests) then
+    begin
+      FCompHorzSplitInnered := True;
+      FSplitXPos := FCompHorzSplitRect.Right;
+      FNewCompWidth := CompositionBarProperty.Width;
+      DrawHorzSplit;
+    end
+    else if (htVideoCompSplit in HitTests) then
+    begin
+      for I := 0 to VideoCompositionList.Count - 1 do
+        if (VideoCompositionBars[I].ViewStyle <> vsCaption) and
+           (PtInRect(VideoCompositionBars[I].DisplayRect, Point(X, Y))) and
+           (InRange(Y, VideoCompositionBars[I].DisplayRect.Top + 1, VideoCompositionBars[I].DisplayRect.Top + 5)) then
+        begin
+          FCompVertSplitBar := VideoCompositionBars[I];
+          break;
+        end;
+
+      if FCompVertSplitBar <> nil then
+      begin
+        FCompVertSplitInnered := True;
+        FSplitYPos := FCompVertSplitBar.DisplayRect.Top;
+        FNewCompHeight := FCompVertSplitBar.Height;
+        DrawVertSplit;
+      end;
+    end
+    else if (htAudioCompSplit in HitTests) then
+    begin
+      for I := 0 to AudioCompositionList.Count - 1 do
+        if (AudioCompositionBars[I].ViewStyle <> vsCaption) and
+           (PtInRect(AudioCompositionBars[I].DisplayRect, Point(X, Y))) and
+           (InRange(Y, AudioCompositionBars[I].DisplayRect.Bottom - 5, AudioCompositionBars[I].DisplayRect.Bottom - 1)) then
+        begin
+          FCompVertSplitBar := AudioCompositionBars[I];
+          break;
+        end;
+
+      if FCompVertSplitBar <> nil then
+      begin
+        FCompVertSplitInnered := True;
+        FSplitYPos := FCompVertSplitBar.DisplayRect.Bottom - 4;
+        FNewCompHeight := FCompVertSplitBar.Height;
+        DrawVertSplit;
+      end;
+    end
+    else if (htRailLine in HitTests) or
+            (htRail in HitTests) then
+    begin
+      FRailInnered := True;
+
+      DrawLinePrev;
+//      DrawRailPrev;
+//      FFrameNumber := GetFrameNumberFromXPos(X);
+//      DrawRailNext;
+    end
+    else if (htVideoBlank in HitTests) or
+            (htVideoComp in HitTests) or
+            (htAudioBlank in HitTests) or
+            (htAudioComp in HitTests) then
+    begin
+      // Track select checking
+      NewSelected := GetTrackAt(X, Y);
+      if NewSelected <> nil then
+      begin
+        if NewSelected.Composition.CompositionBar.Locking then
+        begin
+          TrackSeletedAll(False);
+          FDragSelectPossible := True;
+          exit;
+        end;
+        if not (ssShift in Shift) then
+        begin
+          if not NewSelected.Selected then TrackSeletedAll(False);
+          NewSelected.Composition.SelectedTrack := NewSelected;
+        end
+        else
+        begin
+          if NewSelected.Selected then
+          begin
+            NewSelected.Selected := False;
+          end
+          else NewSelected.Composition.SelectedTrack := NewSelected;
+        end;
+        FDragSelectPossible := False;
+
+//        BeginDrag(False);
+      end
+      else
+      begin
+        TrackSeletedAll(False);
+        FDragSelectPossible := True;
+      end;
+{      // Video track
+      for I := 0 to VideoCount - 1 do
+      begin
+        NewSelected := VideoCompositions[I].GetTrackAt(X, Y);
+        if NewSelected <> nil then
+        begin
+          if not (ssShift in Shift) then
+          begin
+            VideoCompositions[I].SelectedTrack := nil;
+            VideoCompositions[I].SelectedTrack := NewSelected;
+          end
+          else
+          begin
+            if NewSelected.Selected then
+            begin
+              NewSelected.Selected := False;
+            end
+            else VideoCompositions[I].SelectedTrack := NewSelected;
+          end;
+        end
+        else
+        begin
+          VideoCompositions[I].SelectedTrack := NewSelected;
+        end;
+      end; }
+    end;
+
+
+//    FRailInnered := True;
+//  AllocateLineDC;
+//      DrawLine;
+  end;
+end;
+
+procedure TWMTimeLine.MouseMove(Shift: TShiftState; X, Y: Integer);
+//const
+//  HitTestValues: array[htVideoBlank.. htNowhere] of String = ('VideoBlank', 'AudioBlank', 'VideoComp', 'AudioComp', 'VideoScroll', 'AudioScroll',
+//  'HorzScrol', 'TimeLine', 'Rail', 'RailLine', 'Nowhere');
+var
+  NewRailXPos, F: Integer;
+  NewSize, Split: Integer;
+  SplitPos: Integer;
+  P: TPoint;
+  I, J, V: Integer;
+  R, T: TRect;
+  Track: TTrack;
+  HitTests: TTLHitTests;
+  NewSelected: TTrack;
+begin
+  inherited MouseMove(Shift, X, Y);
+  HitTests := GetHitTestInfoAt(X, Y);
+
+//  GetParentForm(Self).Caption := IntToStr(GetFrameNumberFromXPos(X));
+//  GetParentForm(Self).Caption := HitTestValues[H];
+//  GetParentForm(Self).Caption := IntToStr(X) + ': ' + IntToStr(Y);
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('MouseMove');
+//  GetParentForm(Self).Caption := IntToStr(GetFrameNumberFromXPos(X));
+//    if not FRailDrawPossible then  exit;
+//  if csLoading in ComponentState then exit;
+
+
+  if FRailInnered then
+  begin
+    if (ssLeft in Shift) then
+    begin
+//      if InRange(X, 1, FAudioGroup.ClientWidth - 1) then
+      begin
+        if X < FCompositionBarProperty.Width then
+          F := GetFrameNumberFromXPos(FCompositionBarProperty.Width)
+        else if X > AudioGroup.ClientWidth + FCompositionBarProperty.Width then
+          F := GetFrameNumberFromXPos(AudioGroup.ClientWidth + FCompositionBarProperty.Width)
+        else F := GetFrameNumberFromXPos(X);
+
+        if FFrameNumber <> F then
+        begin
+        if FRailDrawPossible then DrawRailPrev;
+          FFrameNumber := F;
+          TimeBar.FrameNumber := FFrameNumber;
+
+        if FRailDrawPossible then DrawRailNext;
+        FRailDrawPossible := True;
+
+        if Assigned(FOnFrameNumberChangedEvent) then FOnFrameNumberChangedEvent(Self, FFrameNumber);
+        end;
+  {      DrawRailPrev;
+        FrameNumber := GetFrameNumberFromXPos(X);
+  //      if (FrameNumber <= 1) then FrameNumber := 1;
+  //      RePaint;
+  //      GetParentForm(Self).Caption := Format('%d', [FrameNumber]);
+        DrawRailNext;   }
+      end;
+    end
+    else
+    begin
+      DrawLineNext;
+      FRailInnered := False;
+    end;
+  end
+  else if (ssLeft in Shift) and (FGroupVertSplitInnered) then
+  begin
+    DrawVertSplit;
+    CalcGroupVertSplitSize(Y);
+//    FSplitYPos := Y;
+    DrawVertSplit;
+//    Screen.Cursor := crVSplit
+  end
+  else if (ssLeft in Shift) and (FCompHorzSplitInnered) then
+  begin
+    DrawHorzSplit;
+    CalcCompHorzSplitSize(X);
+//    FSplitYPos := Y;
+    DrawHorzSplit;
+//    Screen.Cursor := crHSplit
+  end
+  else if (ssLeft in Shift) and (FCompVertSplitInnered) then
+  begin
+    DrawVertSplit;
+    CalcCompVertSplitSize(Y);
+//    FSplitYPos := Y;
+    DrawVertSplit;
+//    Screen.Cursor := crVSplit
+  end
+  else
+  begin
+    if (ssLeft in Shift) then
+    begin
+      if FDragSelectPossible then
+      begin
+        if DragSelecting then
+        begin
+          DrawDragSelectRect;
+          DragSelectRect := Rect(DragSelectRect.Left, DragSelectRect.Top, X, Y);
+        end
+        else
+        begin
+          FDragSelecting := True;
+          DragSelectRect := Rect(X, Y, X, Y);
+          Screen.Cursor := crCross;
+        end;
+
+        DrawDragSelectRect;
+
+        DragTrackSelect;
+      end
+      else
+      begin
+        NewSelected := GetTrackAt(X, Y);
+        if NewSelected <> nil then
+          BeginDrag(False);
+//        else
+//        DraggingTrack(X, Y);
+      end;
+    end
+    else
+    begin
+{      SplitPos := GetXPosFromFrameNumber(FrameNumber);
+
+      GetCursorPos(P);
+      P := FAudioGroup.ScreenToClient(P);
+      if InRange(P.X, 1, FAudioGroup.ClientWidth - 1) and InRange(P.X, SplitPos - 5, SplitPos + 5) then
+        Screen.Cursor := crHSplit
+      else Screen.Cursor := crDefault;  }
+      if (htGroupVertSplit in HitTests) or
+         (htVideoCompSplit in HitTests) or
+         (htAudioCompSplit in HitTests) then
+        Screen.Cursor := crVSplit
+      else if (htRailLine in HitTests) or
+              (htCompHorzSplit in HitTests) then
+        Screen.Cursor := crHSplit
+      else Screen.Cursor := crDefault;
+    end;
+  end;
+
+//  NewRailXPos := X;
+//  DrawLine;
+//  if FRailXPos <> NewRailXPos then
+  if FDrawCompleted then
+  begin
+        if X < FCompositionBarProperty.Width then
+          NewRailXPos := GetXPosFromFrameNumber(0) + HorzScrollPos
+        else if X > AudioGroup.ClientWidth + FCompositionBarProperty.Width then
+          NewRailXPos := AudioGroup.ClientWidth + FCompositionBarProperty.Width
+        else NewRailXPos := X;
+    if not FRailInnered then DrawLinePrev;
+    FRailXPos := NewRailXPos;
+  //  DrawLine;
+    if not FRailInnered then DrawLineNext;
+  end;
+
+  if FRailInnered or FDragSelecting then
+  begin
+    if Assigned(FHorzScrollThread) and (FHorzScrollThread.Suspended) then FHorzScrollThread.Resume;
+//    if X > ClientWidth then
+//      Perform(WM_HSCROLL, SB_LINERIGHT, 0);
+      //SendMessage(Handle, SB_LINERIGHT, 0, 0);
+{  end
+  else
+  begin
+    if Assigned(FHorzScrollThread) and not (FHorzScrollThread.Suspended) then FHorzScrollThread.Suspend; }
+  end;
+
+  exit;
+
+
+  if not FRailInnered and (ssLeft in Shift) then
+  begin
+    GetCursorPos(P);
+    P := ScreenToClient(P);
+    if FDragSelecting then
+    begin
+      DrawDragSelectRect;
+      FDragSelectRect := Rect(FDragSelectRect.Left, FDragSelectRect.Top, P.X, P.Y);
+    end
+    else
+    begin
+      FDragSelecting := True;
+      FDragSelectRect := Rect(P.X, P.Y, P.X, P.Y);
+    end;
+
+    DrawDragSelectRect;
+  end;
+
+  if FRailInnered and not (ssLeft in Shift) then
+  begin
+    DrawLineNext;
+    FRailInnered := False;
+  end;
+
+  if FRailInnered and (ssLeft in Shift) then
+  begin
+  if InRange(X, 1, FAudioGroup.ClientWidth - 1) then
+  begin
+      if FRailDrawPossible then DrawRailPrev;
+      FFrameNumber := GetFrameNumberFromXPos(X);
+      TimeBar.FrameNumber := FFrameNumber;
+      if FRailDrawPossible then DrawRailNext;
+      FRailDrawPossible := True;
+
+    if Assigned(FOnFrameNumberChangedEvent) then
+    begin
+      FOnFrameNumberChangedEvent(Self, FFrameNumber);
+    end;
+{      DrawRailPrev;
+      FrameNumber := GetFrameNumberFromXPos(X);
+//      if (FrameNumber <= 1) then FrameNumber := 1;
+//      RePaint;
+//      GetParentForm(Self).Caption := Format('%d', [FrameNumber]);
+      DrawRailNext;   }
+  end;
+  end
+  else
+  begin
+  SplitPos := GetXPosFromFrameNumber(FrameNumber);
+
+  GetCursorPos(P);
+  P := FAudioGroup.ScreenToClient(P);
+  if InRange(P.X, 1, FAudioGroup.ClientWidth - 1) and InRange(P.X, SplitPos - 5, SplitPos + 5) then
+    Screen.Cursor := crHSplit
+  else Screen.Cursor := crDefault;
+  end;
+
+  NewRailXPos := X;
+//  DrawLine;
+//  if FRailXPos <> NewRailXPos then
+  if FDrawCompleted then
+  begin
+  if not FRailInnered then DrawLinePrev;
+  FRailXPos := x;
+//  DrawLine;
+  if not FRailInnered then DrawLineNext;
+  end;
+
+  if FRailInnered or FDragSelecting then
+  begin
+    if Assigned(FHorzScrollThread) and (FHorzScrollThread.Suspended) then FHorzScrollThread.Resume;
+//    if X > ClientWidth then
+//      Perform(WM_HSCROLL, SB_LINERIGHT, 0);
+      //SendMessage(Handle, SB_LINERIGHT, 0, 0);
+  end
+  else
+  begin
+    if Assigned(FHorzScrollThread) and not (FHorzScrollThread.Suspended) then FHorzScrollThread.Suspend;
+  end;
+end;
+
+procedure TWMTimeLine.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+
+  if Button = mbLeft then
+  begin
+    if FDragSelecting then
+    begin
+      DrawDragSelectRect;
+      FDragSelectPossible := False;
+      FDragSelecting := False;
+    end;
+
+    if FRailInnered then
+    begin
+      DrawLineNext;
+      FRailInnered := False;
+    end;
+
+    if FGroupVertSplitInnered then
+    begin
+      DrawVertSplit;
+      FGroupVertSplitInnered := False;
+
+      GroupDefaultHeight := FSplitYPos - TimeBarProperty.Height;
+    end;
+
+    if FCompHorzSplitInnered then
+    begin
+      DrawHorzSplit;
+      FCompHorzSplitInnered := False;
+      CompositionBarProperty.Width := FNewCompWidth;
+    end;
+
+    if FCompVertSplitInnered then
+    begin
+      DrawVertSplit;
+      FCompVertSplitInnered := False;
+      FCompVertSplitBar.Height := FNewCompHeight;
+//      FCompVertSplitBar.Composition.Height := FNewCompHeight;
+//      VideoGroupBar.AdjustComposition;
+//      VideoGroup.AdjustComposition;
+    end;
+
+    if Assigned(FHorzScrollThread) and not (FHorzScrollThread.Suspended) then FHorzScrollThread.Suspend;
+  end;
+  Screen.Cursor := crDefault;
+end;
+
+procedure TWMTimeLine.CMMouseEnter(var Message: TMessage);
+begin
+  inherited;
+//  Screen.Cursor := crDefault;
+end;
+
+procedure TWMTimeLine.CMMouseLeave(var Message: TMessage);
+var
+  P: TPoint;
+begin
+  inherited;
+  GetCursorPos(P);
+  P := ScreenToClient(P);
+  if not PtInRect(ClientRect, P) then Screen.Cursor := crDefault;
+end;
+
+procedure TWMTimeLine.DragTrackSelect;
+var
+  R, T: TRect;
+  I, J, V: Integer;
+  Track: TTrack;
+begin
+  // Checking selected
+  R := DragSelectRect;
+  if R.Right < R.Left then
+  begin
+    V := R.Left;
+    R.Left := R.Right;
+    R.Right := V;
+  end;
+
+  if R.Bottom < R.Top then
+  begin
+    V := R.Top;
+    R.Top := R.Bottom;
+    R.Bottom := V;
+  end;
+
+  for I := 0 to VideoCompositionList.Count - 1 do
+  begin
+    if VideoCompositions[I].CompositionBar.Locking then Continue;
+    T := VideoCompositions[I].DisplayRect;// ClientRect;
+
+    for J := 0 to VideoCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := VideoCompositions[I].Tracks[J];
+
+      Track.Selected := TrackInRect(Track, R);
+    end;
+  end;
+
+  for I := 0 to AudioCompositionList.Count - 1 do
+  begin
+    if AudioCompositions[I].CompositionBar.Locking then Continue;
+    T := AudioCompositions[I].DisplayRect;// ClientRect;
+
+    for J := 0 to AudioCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := AudioCompositions[I].Tracks[J];
+
+      Track.Selected := TrackInRect(Track, R);
+    end;
+  end;
+end;
+
+procedure TWMTimeLine.DrawLinePrev;
+var
+  P: TPoint;
+  R: TRect;
+begin
+  if not FLineDrawed then exit;
+
+  if FLineDC = 0 then exit;
+  if FLineBitmap = nil then exit;
+
+    P.Y := 0;
+    P.X := FRailXPos;// else
+
+  BitBlt(FLineDC, P.X, P.Y, 1, FTimeBarProperty.Height, FLineBitmap.Canvas.Handle, 0, 0, SRCCOPY);
+{  R.Left := P.X;
+  R.Top  := 1;
+  R.Right := P.X+1;
+  R.Bottom := TimeBar.Height - 1;
+  InvalidateRect(TimeBar.Handle, @r, True); }
+  FLineDrawed := False;
+end;
+
+procedure TWMTimeLine.DrawLineNext;
+var
+  P: TPoint;
+begin
+  if FLineDrawed then exit;
+  if FLineDC = 0 then exit;
+  if FLineBitmap = nil then exit;
+
+    P.Y := 0;
+    P.X := FRailXPos;// else
+
+  FLineBitmap.Width := 1;
+  FLineBitmap.Height := FTimeBarProperty.Height;
+  BitBlt(FLineBitmap.Canvas.HAndle,0, 0, FLineBitmap.Width, FLineBitmap.Height, TimeBar.Canvas.Handle, P.X, P.Y, SRCCOPY);
+  with P do PatBlt(FLineDC, X, Y, 1, FTimeBarProperty.Height, PATCOPY);
+  FLineDrawed := True;
+end;
+
+procedure TWMTimeLine.DrawRailPrev;
+var
+  P: TPoint;
+  X, iPos: Integer;
+begin
+//  if not FRailDrawed then exit;
+
+  if FRailDC = 0 then exit;
+  if FRailBitmap = nil then exit;
+  if FRailLineBitmap = nil then exit;
+
+    P.Y := FTimeBarProperty.Height;
+    P.X := GetXPosFromFrameNumber(FrameNumber);
+
+    if P.X < FCompositionBarProperty.Width then exit;
+    if P.X > ClientWidth - GetSystemMetrics(SM_CXVSCROLL) - 1 then exit;
+
+//    if P.X > FAudioGroup.ClientWidth - 1 then exit;
+//    P.Y := Top + 2;
+  with FTimeBarProperty do
+  begin
+//  BitBlt(FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailBitmap.Canvas.Handle, 0, 0, SRCERASE);
+  BitBlt(FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailBitmap.Canvas.Handle, 0, 0, SRCCOPY);
+//  StretchBlt(FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailBitmap.Canvas.Handle, 0, 0, FRailImage.Width, FRailImage.Height, SRCERASE);
+//  StretchBlt(FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailBitmap.Canvas.Handle, 0, 0, FRailImage.Width, FRailImage.Height, SRCCOPY);
+
+//  BitBlt(FRailDC, P.X, P.Y, 1, Height - P.Y, FRailLineBitmap.Canvas.Handle, 0, 0, SRCERASE);
+  BitBlt(FRailDC, P.X, P.Y, 1, ClientHeight - P.Y - GetSystemMetrics(SM_CYHSCROLL), FRailLineBitmap.Canvas.Handle, 0, 0, SRCCOPY);
+  end;
+//  with P do PatBlt(FRailDC, X, Y, 1, Height, SRCERASE);
+//  with P do PatBlt(FRailDC, X, Y, 1, Height, PATCOPY);
+
+//  FRailDrawed := False;
+end;
+
+procedure TWMTimeLine.DrawRailNext;
+var
+  P: TPoint;
+  X, iPos: Integer;
+  MaskDC: HDC;
+  Save: THandle;
+begin
+//  if FRailDrawed then exit;
+  if FRailDC = 0 then exit;
+  if FRailBitmap = nil then exit;
+  if FRailLineBitmap = nil then exit;
+
+    P.Y := FTimeBarProperty.Height;
+    P.X := GetXPosFromFrameNumber(FrameNumber);
+
+    if P.X < FCompositionBarProperty.Width then exit;
+    if P.X > ClientWidth - GetSystemMetrics(SM_CXVSCROLL) - 1 then exit;
+//    if P.X >= FAudioGroup.ClientWidth - 1 then exit;
+//    P.Y := Top + 2;
+  with FTimeBarProperty do
+  begin
+  FRailBitmap.Width := FTimeBarProperty.FRailImage.Width;
+  FRailBitmap.Height := FTimeBarProperty.FRailImage.Height;
+  BitBlt(FRailBitmap.Canvas.HAndle,0, 0, FRailImage.Width, FRailImage.Height, Canvas.Handle, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, SRCCOPY);
+//  BitBlt(FRailDC,0, 0, FRailImage.Width, FRailImage.Height, FRailBitmap.Canvas.HAndle, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, SRCCOPY);
+
+  Save := 0;
+  MaskDC := 0;
+  try
+    MaskDC := CreateCompatibleDC(0);
+    Save := SelectObject(MaskDC, FTimeBarProperty.FRailImage.Bitmap.MaskHandle);
+    FRailRect := Rect(P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, P.X + (FRailImage.Width div 2), P.Y);
+    TransparentStretchBlt(FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailImage.Bitmap.Canvas.Handle, 0, 0, FRailImage.Width, FRailImage.Height, MaskDC, 0, 0);
+{          TransparentStretchBlt(ACanvas.FHandle, Left, Top, Right - Left,
+      Bottom - Top, Canvas.FHandle, 0, 0, FDIB.dsbm.bmWidth,
+      FDIB.dsbm.bmHeight, MaskDC, 0, 0); }
+  finally
+    if Save <> 0 then SelectObject(MaskDC, Save);
+    if MaskDC <> 0 then DeleteDC(MaskDC);
+  end;
+
+//  StretchBlt(FRailBitmap.Canvas.HAndle,0, 0, FRailImage.Width, FRailImage.Height, Canvas.Handle, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, SRCCOPY);
+//  StretchBlt(FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailImage.Bitmap.Canvas.Handle, 0, 0, FRailImage.Width, FRailImage.Height, SRCCOPY);
+
+  FRailLineBitmap.Width := 1;
+  FRailLineBitmap.Height := ClientHeight - P.Y;
+  BitBlt(FRailLineBitmap.Canvas.Handle,0, 0, 1, ClientHeight - P.Y - GetSystemMetrics(SM_CYHSCROLL), Canvas.Handle, P.X, P.Y, SRCCOPY);
+//  MoveToEx(FRailDC, P.X, P.Y, @P);
+//  LineTo(FRailDC, P.X, P.Y + Height);
+    FRailLineRect := Rect(P.X - 5, P.Y, P.X + 5, ClientHeight - GetSystemMetrics(SM_CYHSCROLL));
+    if FRailLineRect.Left < FCompositionBarProperty.Width then FRailLineRect.Left := FCompositionBarProperty.Width;
+    if FRailLineRect.Right > ClientWidth - 1 then FRailLineRect.Right := ClientWidth - 1;
+  with P do PatBlt(FRailDC, X, Y, 1, ClientHeight - P.Y - GetSystemMetrics(SM_CYHSCROLL), PATCOPY);
+//  BitBlt(FRailDC, P.X, P.Y, 1, Height, FRailImage.Bitmap.Canvas.Handle, 0, 0, SRCCOPY);
+  end;
+//  with P do PatBlt(FRailDC, X, Y, 1, Height, PATCOPY);
+//  with P do PatBlt(FRailDC, X, Y, 1, Height, PATINVERT);
+//  FRailDrawed := True;
+end;
+
+procedure TWMTimeLine.DrawDragSelectRect;
+var
+  R, L: TRect;
+  V: Integer;
+begin
+  if FDragSelectDC = 0 then exit;
+
+  R := DragSelectRect;
+//  GetParentForm(Self).Caption := IntToStr(R.Top);
+  with R do
+  begin
+    if Bottom < Top then
+    begin
+      V := Top;
+      Top := Bottom;
+      Bottom := V;
+    end;
+
+    if Right < Left then
+    begin
+      V := Left;
+      Left := Right;
+      Right := V;
+    end;
+
+    L := R;
+    if L.Top < TimeBarProperty.Height then
+      L.Top := TimeBarProperty.Height;
+    if L.Bottom > ClientHeight - GetSystemMetrics(SM_CYHSCROLL) then
+      L.Bottom := ClientHeight - GetSystemMetrics(SM_CYHSCROLL);
+
+    if L.Left >= ClientWidth - GetSystemMetrics(SM_CXVSCROLL) then
+      L.Left := ClientWidth - GetSystemMetrics(SM_CXVSCROLL);
+    if L.Right >= ClientWidth - GetSystemMetrics(SM_CXVSCROLL) then
+      L.Right := ClientWidth - GetSystemMetrics(SM_CXVSCROLL);
+
+    if L.Left <= FCompositionBarProperty.Width then
+      L.Left := FCompositionBarProperty.Width;
+
+    if L.Right <= FCompositionBarProperty.Width then
+      L.Right := FCompositionBarProperty.Width;
+
+    if L.Top = L.Bottom then exit;
+    if L.Left = L.Right then exit;
+
+    // 윗줄
+    if Top >= TimeBarProperty.Height then
+    begin
+      PatBlt(FDragSelectDC, L.Left + 1, L.Top, L.Right - L.Left - 2, 1, PATINVERT);
+    end;
+
+    // 아랫줄
+    if Bottom <= ClientHeight - GetSystemMetrics(SM_CYHSCROLL) then
+    begin
+      PatBlt(FDragSelectDC, L.Left + 1, L.Bottom - 1, L.Right - L.Left - 2, 1, PATINVERT);
+    end;
+
+    // 오른줄
+    if Right < ClientWidth - GetSystemMetrics(SM_CXVSCROLL) then
+    begin
+      PatBlt(FDragSelectDC, L.Right - 1, L.Top, 1, L.Bottom - L.Top, PATINVERT);
+    end;
+
+    // 왼줄
+    if Left > FCompositionBarProperty.Width then
+      PatBlt(FDragSelectDC, L.Left, L.Top, 1, L.Bottom - L.Top, PATINVERT);
+  end;
+end;
+
+procedure TWMTimeLine.DrawDragLinePrev;
+var
+  P: TPoint;
+  X, iPos: Integer;
+begin
+  if not FDragDrawed then exit;
+
+  if FDragDC = 0 then exit;
+  if FDragBitmap = nil then exit;
+  if FDragXPos <= CompositionBarProperty.Width then exit;
+  if FDragXPos > ClientWidth - GetSystemMetrics(SM_CXVSCROLL) then exit;
+
+  P.Y := FTimeBarProperty.Height;
+  P.X := FDragXPos;
+
+  BitBlt(FDragDC, P.X - (20 div 2), P.Y, 20, ClientHeight - P.Y - GetSystemMetrics(SM_CYHSCROLL), FDragBitmap.Canvas.Handle, 0, 0, SRCCOPY);
+
+  FDragDrawed := False;
+end;
+
+procedure TWMTimeLine.DrawDragLineNext;
+var
+  P: TPoint;
+  I, J: Integer;
+  Track: TTrack;
+  R: TRect;
+begin
+  if FDragDrawed then exit;
+
+  if FDragDC = 0 then exit;
+  if FDragBitmap = nil then exit;
+  if FDragXPos <= CompositionBarProperty.Width then exit;
+  if FDragXPos > ClientWidth - GetSystemMetrics(SM_CXVSCROLL) then exit;
+
+  P.Y := FTimeBarProperty.Height;
+  P.X := FDragXPos;
+
+  FDragBitmap.Width   := 20;
+  FDragBitmap.Height  := ClientHeight - GetSystemMetrics(SM_CYHSCROLL);
+  BitBlt(FDragBitmap.Canvas.Handle, 0, 0, FDragBitmap.Width, FDragBitmap.Height, Canvas.Handle, P.X - (FDragBitmap.Width div 2), P.Y, SRCCOPY);
+
+  PatBlt(FDragDC, P.X, P.Y, 1, ClientHeight - P.Y - GetSystemMetrics(SM_CYHSCROLL), PATCOPY);
+
+  // Top line
+  MoveToEx(FDragDC, P.X - (FDragBitmap.Width div 2), P.Y, nil);
+  LineTo(FDragDC, P.X + (FDragBitmap.Width div 2), P.Y);
+
+  // Video track
+  for I := 0 to VideoCount - 1 do
+  begin
+    for J := 0 to VideoCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := VideoCompositions[I].Tracks[J];
+      R := Track.DisplayRect;
+
+      if (R.Left = P.X) or (R.Right = P.X) then
+      begin
+        MoveToEx(FDragDC, P.X - (FDragBitmap.Width div 2), R.Top, nil);
+        LineTo(FDragDC, P.X + (FDragBitmap.Width div 2), R.Top);
+
+        MoveToEx(FDragDC, P.X - (FDragBitmap.Width div 2), R.Bottom, nil);
+        LineTo(FDragDC, P.X + (FDragBitmap.Width div 2), R.Bottom);
+      end;
+    end;
+  end;
+
+  // Audio track
+  for I := 0 to AudioCount - 1 do
+  begin
+    for J := 0 to AudioCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := AudioCompositions[I].Tracks[J];
+      R := Track.DisplayRect;
+
+      if (R.Left = P.X) or (R.Right = P.X) then
+      begin
+        MoveToEx(FDragDC, P.X - (FDragBitmap.Width div 2), R.Top, nil);
+        LineTo(FDragDC, P.X + (FDragBitmap.Width div 2), R.Top);
+
+//        MoveToEx(FDragDC, P.X - (FDragBitmap.Width div 2), R.Bottom, nil);
+//        LineTo(FDragDC, P.X + (FDragBitmap.Width div 2), R.Bottom);
+      end;
+    end;
+  end;
+
+  // Bottom line
+  MoveToEx(FDragDC, P.X - (FDragBitmap.Width div 2), ClientHeight - GetSystemMetrics(SM_CYHSCROLL) - 1, nil);
+  LineTo(FDragDC, P.X + (FDragBitmap.Width div 2), ClientHeight - GetSystemMetrics(SM_CYHSCROLL) - 1);
+
+  FDragDrawed := True;
+end;
+
+procedure TWMTimeLine.DrawVertSplit;
+var
+  P: TPoint;
+begin
+  P.X := 0;
+  P.Y := FSplitYPos;
+  with P do PatBlt(FSplitDC, X, Y, ClientWidth, 4, PATINVERT);
+end;
+
+procedure TWMTimeLine.CalcGroupVertSplitSize(Y: Integer);
+var
+  NewPos: Integer;
+begin
+  NewPos := Y;
+  if NewPos < TimeBarProperty.Height then
+    NewPos := TimeBarProperty.Height
+  else if NewPos > ClientHeight - GetSystemMetrics(SM_CYHSCROLL) - 4 then
+    NewPos := ClientHeight - GetSystemMetrics(SM_CYHSCROLL) - 4;
+
+  FSplitYPos := NewPos;
+end;
+
+procedure TWMTimeLine.CalcCompVertSplitSize(Y: Integer);
+var
+  R: TRect;
+  NewPos: Integer;
+begin
+  if FCompVertSplitBar = nil then exit;
+
+  R := FCompVertSplitBar.DisplayRect;
+  NewPos := Y;
+
+  if FCompVertSplitBar is TVideoCompositionBar then
+  begin
+    if R.Bottom - Y < CompositionBarProperty.MinHeight then
+      NewPos := R.Bottom - CompositionBarProperty.MinHeight + 2
+    else if R.Bottom - Y > CompositionBarProperty.MaxHeight then
+      NewPos := R.Bottom - CompositionBarProperty.MaxHeight + 2;
+
+    FSplitYPos := NewPos;
+    FNewCompHeight := R.Bottom - NewPos + 2;
+  end
+  else if FCompVertSplitBar is TAudioCompositionBar then
+  begin
+    if Y - R.Top < CompositionBarProperty.MinHeight then
+      NewPos := R.Top + CompositionBarProperty.MinHeight - 2
+    else if Y - R.Top > CompositionBarProperty.MaxHeight then
+      NewPos := R.Top + CompositionBarProperty.MaxHeight - 2;
+
+    FSplitYPos := NewPos - 4;
+    FNewCompHeight := NewPos - R.Top + 2;
+  end;
+end;
+
+procedure TWMTimeLine.DrawHorzSplit;
+var
+  P: TPoint;
+begin
+  P.X := FSplitXPos;
+  P.Y := TimeBarProperty.Height;
+  with P do PatBlt(FSplitDC, X, Y, 4, ClientHeight - GetSystemMetrics(SM_CYHSCROLL), PATINVERT);
+end;
+
+procedure TWMTimeLine.CalcCompHorzSplitSize(X: Integer);
+var
+  R: TRect;
+  NewPos: Integer;
+begin
+  NewPos := X;
+
+  if X < CompositionBarProperty.MinWidth then
+    NewPos := CompositionBarProperty.MinWidth
+  else if X > CompositionBarProperty.MaxWidth then
+    NewPos := CompositionBarProperty.MaxWidth;
+
+  FSplitXPos := NewPos;
+  FNewCompWidth := NewPos;
+end;
+
+function TWMTimeLine.GetDragRect: TRect;
+var
+  I: Integer;
+  R, VideoRect, AudioRect: TRect;
+  Track: TTrack;
+  Comp, VideoComp, AudioComp: TComposition;
+  VideoDragIndex, AudioDragIndex: Integer;
+begin
+  Result := Rect(MaxInt, MaxInt, 0, 0);
+
+  VideoComp := nil;
+  AudioComp := nil;
+  VideoDragIndex  := VideoCount - 1;
+  AudioDragIndex  := AudioCount - 1;
+  for I := 0 to DragTracks.Count - 1 do
+  begin
+    Track := DragTracks[I];
+    with Track do
+    begin
+      Comp := DragTargetComp;
+      if Comp = nil then
+      begin
+        if TrackType = ttVideo then
+        begin
+          if (VideoComp = nil) or (VideoComp <> DragSourceComp) then
+            Inc(VideoDragIndex);
+
+          Track.DragTargetIndex := VideoDragIndex;
+
+          Comp := VideoCompositions[VideoCount - 1];
+          R := Comp.DisplayRect;
+
+          R.Top    := R.Top - (Track.DragTargetIndex - VideoCount + 1) * 19 + (Track.DragTargetIndex - VideoCount + 1);
+          R.Bottom := R.Top + 19;
+
+          VideoComp := Track.DragSourceComp;
+        end
+        else if TrackType = ttAudio then
+        begin
+          if (AudioComp = nil) or (AudioComp <> DragSourceComp) then
+            Inc(AudioDragIndex);
+
+          Track.DragTargetIndex := AudioDragIndex;
+
+          Comp := AudioCompositions[AudioCount - 1];
+          R := Comp.DisplayRect;
+
+          R.Top    := R.Bottom + (Track.DragTargetIndex - AudioCount) * 19 - (Track.DragTargetIndex - AudioCount) - 1;
+          R.Bottom := R.Top + 19;
+
+          AudioComp := Track.DragSourceComp;
+        end
+        else Continue;
+      end
+      else
+      begin
+        R := Comp.ClientRect;
+        R.TopLeft     := Comp.ClientToParent(R.TopLeft);
+        R.BottomRight := Comp.ClientToParent(R.BottomRight);
+      end;
+
+      if TrackType = ttVideo then
+        if R.Bottom > VideoGroup.Top + VideoGroup.Height + 1 then R.Bottom := VideoGroup.Top + VideoGroup.Height + 1;
+
+      if TrackType = ttAudio then
+        if R.Top < AudioGroup.Top - 1 then R.Top := AudioGroup.Top - 1;
+
+      InflateRect(R, -1, -1);
+      R.Left  := GetXPosFromFrameNumber(InPoint);
+      R.Right := GetXPosFromFrameNumber(OutPoint);
+
+      if Result.Left > R.Left then Result.Left := R.Left;
+      if Result.Top > R.Top then Result.Top := R.Top;
+      if Result.Right < R.Right then Result.Right := R.Right;
+      if Result.Bottom < R.Bottom then Result.Bottom := R.Bottom;
+    end;
+  end;
+{//  if Result.Left < ClientRect.Left then Result.Left := ClientRect.Left;
+  if Result.Top < TimeBarProperty.Height then Result.Top := TimeBarProperty.Height;
+//  if Result.Right > ClientRect.Right - GetSystemMetrics(SM_CXVSCROLL) then Result.Right := ClientRect.Right - GetSystemMetrics(SM_CXVSCROLL);
+  if Result.Bottom > ClientRect.Bottom - GetSystemMetrics(SM_CYHSCROLL) then Result.Bottom := ClientRect.Bottom - GetSystemMetrics(SM_CYHSCROLL); }
+
+  Result.TopLeft := ClientToScreen(Result.TopLeft);
+  Result.BottomRight := ClientToScreen(Result.BottomRight);
+
+  Result.TopLeft := FDragControl.ScreenToClient(Result.TopLeft);
+  Result.BottomRight := FDragControl.ScreenToClient(Result.BottomRight);
+end;
+
+procedure TWMTimeLine.CreateDragImage(ARect: TRect);
+var
+  Bitmap: TBitmap;
+  I: Integer;
+  R, C, T, VideoRect, AudioRect: TRect;
+  Track: TTrack;
+  Comp, VideoComp, AudioComp: TComposition;
+begin
+  Bitmap := TBitmap.Create;
+  try
+    with Bitmap do
+    begin
+      Width  := ARect.Right - ARect.Left;
+      Height := ARect.Bottom - ARect.Top;
+
+      Canvas.Brush.Color := clBtnFace;
+      Canvas.FillRect(Rect(0, 0, Width, Height));
+
+      VideoComp := nil;
+      AudioComp := nil;
+      for I := 0 to DragTracks.Count - 1 do
+      begin
+        Track := DragTracks[I];
+        with Track do
+        begin
+          Comp := DragTargetComp;
+          if Comp = nil then
+          begin
+            if TrackType = ttVideo then
+            begin
+              Comp := VideoCompositions[VideoCount - 1];
+              R := Comp.DisplayRect;
+
+              R.Top    := R.Top - (Track.DragTargetIndex - VideoCount + 1) * 19 + (Track.DragTargetIndex - VideoCount + 1);
+              R.Bottom := R.Top + 19;
+            end
+            else if TrackType = ttAudio then
+            begin
+              Comp := AudioCompositions[AudioCount - 1];
+              R := Comp.DisplayRect;
+
+              R.Top    := R.Bottom + (Track.DragTargetIndex - AudioCount) * 19 - (Track.DragTargetIndex - AudioCount) - 1;
+              R.Bottom := R.Top + 19;
+            end
+            else Continue;
+          end
+          else
+          begin
+            R := Comp.ClientRect;
+            R.TopLeft     := Comp.ClientToParent(R.TopLeft);
+            R.BottomRight := Comp.ClientToParent(R.BottomRight);
+          end;
+
+          InflateRect(R, -1, -1);
+          R.Left  := GetXPosFromFrameNumber(InPoint);
+          R.Right := GetXPosFromFrameNumber(OutPoint);
+
+  R.TopLeft := ClientToScreen(R.TopLeft);
+  R.BottomRight := ClientToScreen(R.BottomRight);
+
+  R.TopLeft := FDragControl.ScreenToClient(R.TopLeft);
+  R.BottomRight := FDragControl.ScreenToClient(R.BottomRight);
+
+          R.Left    := R.Left - ARect.Left;
+          R.Top     := R.Top - ARect.Top;
+          R.Right   := R.Right - ARect.Left;
+          R.Bottom  := R.Bottom - ARect.Top;
+
+          if (DragTargetComp <> nil) and (DragTargetComp.CompositionBar.ViewStyle = vsThumbnail) then
+          begin
+            // Track Fill Rect
+            if Track.Selected then
+            begin
+              Canvas.Brush.Color := $008F9580;
+              Canvas.FillRect(R);
+            end
+            else
+            begin
+              Canvas.Brush.Color := $00D3D7BD;
+              Canvas.FillRect(R);
+            end;
+          end;
+
+          // Left Bar
+//          Canvas.Pen.Color := $00E4E6D7;
+          Canvas.Pen.Color := clWhite;
+          Canvas.MoveTo(R.Left, R.Top);
+          Canvas.LineTo(R.Left, R.Bottom);
+
+          // Top Bar
+//          Canvas.Pen.Color := $00E4E6D7;
+          Canvas.Pen.Color := clWhite;
+          Canvas.MoveTo(R.Left, R.Top);
+          Canvas.LineTo(R.Right - 1, R.Top);
+
+          // Right Bar
+//          Canvas.Pen.Color := $00828C8E;
+          Canvas.Pen.Color := clBlack;
+          Canvas.MoveTo(R.Right - 1, R.Top);
+          Canvas.LineTo(R.Right - 1, R.Bottom);
+
+          // Bottom Bar
+{          Canvas.Pen.Color := $00828C8E;
+          Canvas.MoveTo(R.Left + 1, R.Bottom);
+          Canvas.LineTo(R.Right - 1, R.Bottom); }
+
+          // Clip Name
+          T := R;
+          InflateRect(T, -1, -1);
+//          T.Right := R.Right;
+          T.Bottom := R.Bottom;
+          if (DragTargetComp <> nil) and (DragTargetComp.CompositionBar.ViewStyle = vsThumbnail) then
+            T.Bottom := T.Top + 15;
+
+          Canvas.Font := Font;
+          if Track.Selected then
+          begin
+            Canvas.Brush.Color := $00565946;//$005E614D;
+            Canvas.Font.Color  := clWhite;
+          end
+          else
+          begin
+            Canvas.Brush.Color := $00BBC19A;
+            Canvas.Font.Color  := clBlack;
+          end;
+          Canvas.FillRect(T);
+        //  Canvas.Font.Size := 7;
+          Canvas.TextRect(T, T.Left + 1, T.Top + 1, ExtractFileName(FileName));
+
+          // 원본과 In이 동일할 경우 표시
+          if Track.InPoint = Track.OrgInPoint then
+          begin
+            Canvas.Pen.Color := $00595959;
+            Canvas.MoveTo(R.Left + 1, R.Top + 1);
+            Canvas.LineTo(R.Left, R.Top + 2);
+            Canvas.MoveTo(R.Left + 2, R.Top + 1);
+            Canvas.LineTo(R.Left, R.Top + 3);
+            Canvas.MoveTo(R.Left + 3, R.Top + 1);
+            Canvas.LineTo(R.Left, R.Top + 4);
+            Canvas.MoveTo(R.Left + 4, R.Top + 1);
+            Canvas.LineTo(R.Left, R.Top + 5);
+            Canvas.MoveTo(R.Left + 5, R.Top + 1);
+            Canvas.LineTo(R.Left, R.Top + 6);
+          end;
+
+          // 원본과 Out이 동일할 경우 표시
+          if Track.OutPoint = Track.OrgOutPoint then
+          begin
+            Canvas.Pen.Color := $00595959;
+            Canvas.MoveTo(R.Right - 2, R.Top + 1);
+            Canvas.LineTo(R.Right - 1, R.Top + 2);
+            Canvas.MoveTo(R.Right - 3, R.Top + 1);
+            Canvas.LineTo(R.Right - 1, R.Top + 3);
+            Canvas.MoveTo(R.Right - 4, R.Top + 1);
+            Canvas.LineTo(R.Right - 1, R.Top + 4);
+            Canvas.MoveTo(R.Right - 5, R.Top + 1);
+            Canvas.LineTo(R.Right - 1, R.Top + 5);
+            Canvas.MoveTo(R.Right - 6, R.Top + 1);
+            Canvas.LineTo(R.Right - 1, R.Top + 6);
+          end;
+        end;
+      end;
+
+      if FDragImage = nil then FDragImage := TImageList.CreateSize(Width, Height);
+    end;
+    FDragImage.AddMasked(Bitmap, clBtnFace);
+  finally
+    Bitmap.Free;
+  end;
+end;
+
+procedure TWMTimeLine.DoStartDrag(var DragObject: TDragObject);
+var
+  I, J, F: Integer;
+  Track, DragTrack: TTrack;
+  R, T, O: TRect;
+  Comp: TComposition;
+  P, A: TPoint;
+begin
+  if SelectedTracks.Count <= 0 then exit;
+
+  FDragTracks.Assign(SelectedTracks);
+
+  FDragOrgRect := GetDragRect;
+  CreateDragImage(FDragOrgRect);
+
+  GetCursorPos(P);
+  P := ScreenToClient(P);
+{  GetCursorPos(A);
+  A := FDragControl.ScreenToClient(A);  }
+  F := GetFrameNumberFromXPos(P.X);
+  P.X := GetXPosFromFrameNumber(F);
+  FDragSourceComp := GetCompositionAt(P.X, P.Y);
+  FDragTargetComp := GetCompositionAt(P.X, P.Y);
+  FDragImage.SetDragImage(0, P.X - FDragOrgRect.Left, P.Y - FDragOrgRect.Top);
+  FDragImage.BeginDrag(FDragControl.Handle, P.X, P.Y);
+
+  FDragSourcePoint := P;//Point(X, Y);
+  FDragTargetPoint := P;//Point(X, Y);
+//  Screen.Cursor := crDrag;
+  ShowCursor(True);
+
+    FDragHotSpotX := P.X;
+    FDragXPos := CompositionBarProperty.Width + FDragOrgRect.Left + 1;
+    FDragFrames := 0;
+    FDragSaveHotSpotX := 0;
+
+//    DrawDragLineNext;
+
+  if Assigned(FHorzScrollThread) and (FHorzScrollThread.Suspended) then FHorzScrollThread.Resume;
+end;
+
+procedure TWMTimeLine.DoDragOver(Source: TDragObject; X, Y: Integer; CanDrop: Boolean);
+var
+  I, J, K, HotSpotX, Gap: Integer;
+  Comp, MaxComp, MinComp: TComposition;
+  CompBar: TCompositionBar;
+  Track, DragTrack: TTrack;
+  Moved: Boolean;
+  MovingFrames, Dur, F: Integer;
+  R, T: TRect;
+  A: TPoint;
+  AAA: Integer;
+
+  procedure DoDragSplitterRight(ATrack: TTrack);
+  var
+    SplitPos: Integer;
+    D: TRect;
+    XPos: Integer;
+  begin
+    D := ATrack.DragRect;
+    XPos := GetXPosFromFrameNumber(GetFrameNumberFromXPos(FDragTargetPoint.X));
+
+    // Chekcking 0 Frame
+    SplitPos := GetXPosFromFrameNumber(0);
+//    GetParentForm(Self).Caption := IntToStr(X) + ' : ' + IntToStr(FDragImage.GetHotSpot.X) + ' : ' + IntToStr(SplitPos) + ' : ' + IntToStr(D.Left) + ' : ' + IntToStr(ATrack.FDragInPoint);
+    if (X < FDragImage.GetHotSpot.X) and (D.Left = SplitPos) then
+    begin
+      FDragHotSpotX := FDragImage.GetHotSpot.X;// XPos + (SplitPos - D.Left);
+      FDragFrames := 0 - ATrack.InPoint;
+      FDragXPos := SplitPos;
+      FDragSaveHotSpotX := FDragHotSpotX;
+      exit;
+    end;
+
+    // Chekcking 0 Frame
+{    SplitPos := GetXPosFromFrameNumber(0);
+    if D.Left < SplitPos then
+    begin
+      FDragHotSpotX := XPos + (SplitPos - D.Left);
+      FDragFrames := 0 - ATrack.InPoint;
+      FDragXPos := SplitPos;
+      exit;
+    end; }
+
+    SplitPos := GetXPosFromFrameNumber(FrameNumber);
+    if Inrange(D.Left, SplitPos - 20, SplitPos - 1) then
+    begin
+      FDragHotSpotX := XPos + (SplitPos - D.Left);
+      FDragFrames := FrameNumber - ATrack.InPoint;
+      FDragXPos := SplitPos;
+    end
+    else if Inrange(D.Right, SplitPos - 20, SplitPos - 1) then
+    begin
+      FDragHotSpotX := XPos + (SplitPos - D.Right);
+      FDragFrames := FrameNumber - ATrack.OutPoint;
+      FDragXPos := SplitPos;
+    end;
+  end;
+
+  procedure DoDragSplitterLeft(ATrack: TTrack);
+  var
+    SplitPos: Integer;
+    D: TRect;
+    XPos: Integer;
+  begin
+    D := ATrack.DragRect;
+      XPos := GetXPosFromFrameNumber(GetFrameNumberFromXPos(FDragTargetPoint.X));
+
+    // Chekcking 0 Frame
+    SplitPos := GetXPosFromFrameNumber(0);
+    if D.Left <= SplitPos + 20 then
+    begin
+      FDragHotSpotX := FDragImage.GetHotSpot.X;// XPos + (SplitPos - D.Left);
+      FDragFrames := 0 - ATrack.InPoint;
+      FDragXPos := SplitPos;
+      FDragSaveHotSpotX := FDragHotSpotX;
+      exit;
+    end;
+
+    SplitPos := GetXPosFromFrameNumber(FrameNumber);
+    if Inrange(D.Left, SplitPos + 1, SplitPos + 20) then
+    begin
+      FDragHotSpotX := XPos + (SplitPos - D.Left);
+      FDragFrames := FrameNumber - ATrack.InPoint;
+      FDragXPos := SplitPos;
+    end
+    else if Inrange(D.Right, SplitPos + 1, SplitPos + 20) then
+    begin
+      FDragHotSpotX := XPos + (SplitPos - D.Right);
+      FDragFrames := FrameNumber - ATrack.OutPoint;
+      FDragXPos := SplitPos;
+    end;
+
+//    if (FDragHotSpotX <> 0) and (FDragHotSpotX <= FDragImage.GetHotSpot.X) then
+//      FDragHotSpotX := FDragImage.GetHotSpot.X + 1;
+  end;
+
+  procedure DoDragTrackRight(ATrack, BTrack: TTrack);
+  var
+    R, D: TRect;
+    XPos: Integer;
+  begin
+    R := BTrack.DisplayRect;
+    D := ATrack.DragRect;
+
+    XPos := GetXPosFromFrameNumber(GetFrameNumberFromXPos(FDragTargetPoint.X));
+    if Inrange(D.Left, R.Left - 20, R.Left - 1) then
+    begin
+      FDragHotSpotX := XPos + (R.Left - D.Left);
+      FDragFrames := BTrack.InPoint - ATrack.InPoint;
+      FDragXPos := R.Left;
+    end
+    else if Inrange(D.Left, R.Right - 20, R.Right - 1) then
+    begin
+      FDragHotSpotX := XPos + (R.Right - D.Left);
+      FDragFrames := BTrack.OutPoint - ATrack.InPoint;
+      FDragXPos := R.Right;
+    end
+    else if Inrange(D.Right, R.Left - 20, R.Left - 1) then
+    begin
+      FDragHotSpotX := XPos + (R.Left - D.Right);
+      FDragFrames := BTrack.InPoint - ATrack.OutPoint;
+      FDragXPos := R.Left;
+    end
+    else if Inrange(D.Right, R.Right - 20, R.Right - 1) then
+    begin
+      FDragHotSpotX := XPos + (R.Right - D.Right);
+      FDragFrames := BTrack.OutPoint - ATrack.OutPoint;
+      FDragXPos := R.Right;
+    end;
+  end;
+
+  procedure DoDragTrackLeft(ATrack, BTrack: TTrack);
+  var
+    R, D: TRect;
+    XPos: Integer;
+  begin
+    R := BTrack.DisplayRect;
+    D := ATrack.DragRect;
+
+    XPos := GetXPosFromFrameNumber(GetFrameNumberFromXPos(FDragTargetPoint.X));
+    if Inrange(D.Left, R.Left + 1, R.Left + 20) then
+    begin
+      FDragHotSpotX := XPos + (R.Left - D.Left);
+      FDragFrames := BTrack.InPoint - ATrack.InPoint;
+      FDragXPos := R.Left;
+    end
+    else if Inrange(D.Left, R.Right + 1, R.Right + 20) then
+    begin
+      FDragHotSpotX := XPos + (R.Right - D.Left);
+      FDragFrames := BTrack.OutPoint - ATrack.InPoint;
+      FDragXPos := R.Right;
+    end
+    else if Inrange(D.Right, R.Left + 1, R.Left + 20) then
+    begin
+      FDragHotSpotX := XPos + (R.Left - D.Right);
+      FDragFrames := BTrack.InPoint - ATrack.OutPoint;
+      FDragXPos := R.Left;
+    end
+    else if Inrange(D.Right, R.Right + 1, R.Right + 20) then
+    begin
+      FDragHotSpotX := XPos + (R.Right - D.Right);
+      FDragFrames := BTrack.OutPoint - ATrack.OutPoint;
+      FDragXPos := R.Right;
+    end;
+  end;
+
+begin
+//      FDragImage.DragMove(X, FDragOrgRect.Top + FDragImage.GetHotSpot.Y);
+//      exit;
+  Moved := False;
+  if CanDrop then
+  begin
+//    FDragImage.BeginDrag(Handle, X, Y);
+    FDragImage.ShowDragImage;
+    Comp := GetCompositionAt(X, Y);
+    if Comp = nil then
+    begin
+      CompBar := GetCompositionBarAt(X, Y);
+      if CompBar <> nil then
+        if CompBar.GroupBar is TVideoGroupBar then Comp := VideoCompositions[CompBar.Index]
+        else if CompBar.GroupBar is TAudioGroupBar then Comp := AudioCompositions[CompBar.Index];
+    end;
+    if (FDragTargetComp <> Comp) then
+    begin
+      Gap := GetGapComp(FDragSourceComp, Comp);
+      if Gap <= 0 then
+      begin
+        MinComp := GetDragMinComp(FDragSourceComp);
+        if (MinComp <> nil) and (MinComp.Index + Gap >= 0) then
+        begin
+          for I := 0 to DragTracks.Count - 1 do
+          begin
+            Track := DragTracks[I];
+            if FDragSourceComp.ClassType = Track.DragSourceComp.ClassType then
+              if MoveDragComp(Track, Gap) then Moved := True;
+          end;
+        end;
+      end
+      else
+      begin
+        for I := 0 to DragTracks.Count - 1 do
+        begin
+          Track := DragTracks[I];
+          if FDragSourceComp.ClassType = Track.DragSourceComp.ClassType then
+            if MoveDragComp(Track, Gap) then Moved := True;
+        end;
+      end;
+      FDragTargetComp := Comp;
+    end;
+
+    if Moved then
+    begin
+      if TimeBarProperty.Snap then DrawDragLinePrev;
+      HotSpotX := FDragImage.GetHotSpot.X;
+      FDragOrgRect := GetDragRect;
+      FDragImage.EndDrag;
+      FDragImage.Free;
+      FDragImage := nil;
+
+      CreateDragImage(FDragOrgRect);
+
+      FDragImage.SetDragImage(0, HotSpotX, Y - FDragOrgRect.Top);
+      F := GetFrameNumberFromXPos(X);
+{      if X <= CompositionBarProperty.Width + HotSpotX then FDragImage.BeginDrag(FDragControl.Handle, CompositionBarProperty.Width + HotSpotX + 1, Y)
+      else }FDragImage.BeginDrag(FDragControl.Handle, GetXPosFromFrameNumber(F), Y);
+//      FDragHotSpotX := 0;
+//      FDragSaveHotSpotX := 0;
+    end;
+
+    // 드래깅시 트랙과 근접시 자동 이동 처리
+    // Left -> Right
+//    FDragSaveHotSpotX :=  FDragHotSpotX;
+    // Chekcking 0 Frame
+//    GetParentForm(Self).Caption := IntToStr(SplitPos) + ' : ' + IntToStr(GetFrameNumberFromXPos(FDragTargetPoint.X + CompositionBarProperty.Width - FDragImage.GetHotSpot.X)) + ' : ' + IntToStr(D.Left);
+{    if X < FDragImage.GetHotSpot.X then
+    begin
+{      SplitPos := GetXPosFromFrameNumber(0);
+      XPos := GetXPosFromFrameNumber(GetFrameNumberFromXPos(FDragTargetPoint.X)); }
+{      FDragHotSpotX := FDragImage.GetHotSpot.X;
+      FDragFrames := 0;
+      FDragXPos := GetXPosFromFrameNumber(0);
+    end
+    else }
+    if {(X >= CompositionBarProperty.Width + FDragImage.GetHotSpot.X) and} TimeBarProperty.Snap and (X >= FDragTargetPoint.X) then
+    begin
+      if (FDragHotSpotX = 0) or
+         ((X >= FDragImage.GetHotSpot.X) and (X - FDragHotSpotX > TimeBarProperty.FrameGap)) or
+         ((X < FDragImage.GetHotSpot.X) and (FDragSaveHotSpotX = 0)) then
+      begin
+        DrawDragLinePrev;
+        if FDragHotSpotX > 0 then
+          FDragTargetPoint := Point(FDragHotSpotX, Y);
+        FDragHotSpotX := 0;
+        for I := 0 to DragTracks.Count - 1 do
+        begin
+          Track := DragTracks[I];
+
+          DoDragSplitterRight(Track);
+          if FDragHotSpotX > 0 then break;
+
+          for J := 0 to VideoCount - 1 do
+          begin
+            Comp := VideoCompositions[J];
+            for K := 0 to Comp.Tracks.Count - 1 do
+            begin
+//              if not Comp.Tracks[K].Selected then
+              DoDragTrackRight(Track, Comp.Tracks[K]);
+              if FDragHotSpotX > 0 then break;
+            end;
+            if FDragHotSpotX > 0 then break;
+          end;
+
+          for J := 0 to AudioCount - 1 do
+          begin
+            Comp := AudioCompositions[J];
+            for K := 0 to Comp.Tracks.Count - 1 do
+            begin
+//              if not Comp.Tracks[K].Selected then
+              DoDragTrackRight(Track, Comp.Tracks[K]);
+              if FDragHotSpotX > 0 then break;
+            end;
+            if FDragHotSpotX > 0 then break;
+          end;
+        end;
+      end;
+//      else exit;
+    end
+    // Right -> Left
+    else if {(X >= CompositionBarProperty.Width + FDragImage.GetHotSpot.X) and} TimeBarProperty.Snap and (X < FDragTargetPoint.X) then
+    begin
+      if (FDragHotSpotX = 0) or
+         ((X >= FDragImage.GetHotSpot.X) and (FDragHotSpotX - X > TimeBarProperty.FrameGap)) or
+         ((X < FDragImage.GetHotSpot.X) and (FDragSaveHotSpotX = 0)) then
+      begin
+        DrawDragLinePrev;
+        if FDragHotSpotX > 0 then FDragTargetPoint := Point(FDragHotSpotX, Y);
+        FDragHotSpotX := 0;
+        for I := 0 to DragTracks.Count - 1 do
+        begin
+          Track := DragTracks[I];
+
+          DoDragSplitterLeft(Track);
+          if FDragHotSpotX > 0 then break;
+
+          for J := 0 to VideoCount - 1 do
+          begin
+            Comp := VideoCompositions[J];
+            for K := 0 to Comp.Tracks.Count - 1 do
+            begin
+//              if not Comp.Tracks[K].Selected then
+              DoDragTrackLeft(Track, Comp.Tracks[K]);
+              if FDragHotSpotX > 0 then break;
+            end;
+            if FDragHotSpotX > 0 then break;
+          end;
+
+          for J := 0 to AudioCount - 1 do
+          begin
+            Comp := AudioCompositions[J];
+            for K := 0 to Comp.Tracks.Count - 1 do
+            begin
+//              if not Comp.Tracks[K].Selected then
+              DoDragTrackLeft(Track, Comp.Tracks[K]);
+              if FDragHotSpotX > 0 then break;
+            end;
+            if FDragHotSpotX > 0 then break;
+          end;
+        end;
+      end;
+//      else exit;
+    end;
+
+{    if X >= FDragImage.GetHotSpot.X then }
+//    else F := 1;
+    if not (TimeBarProperty.Snap) or (FDragHotSpotX <= 0) then
+    begin
+      if X < FDragImage.GetHotSpot.X - HorzScrollPos then F := GetFrameNumberFromXPos(FDragImage.GetHotSpot.X) //FDragImage.DragMove(BarWidth + FDragImage.GetHotSpot.X + 1, FDragOrgRect.Top + FDragImage.GetHotSpot.Y)
+//      if X < FDragImage.GetHotSpot.X then F := 0 //FDragImage.DragMove(BarWidth + FDragImage.GetHotSpot.X + 1, FDragOrgRect.Top + FDragImage.GetHotSpot.Y)
+      else F := GetFrameNumberFromXPos(X);//FDragImage.DragMove(GetXPosFromFrameNumber(F), FDragOrgRect.Top + FDragImage.GetHotSpot.Y);
+      FDragImage.DragMove(GetXPosFromFrameNumber(F), FDragOrgRect.Top + FDragImage.GetHotSpot.Y);
+      MovingFrames := F - GetFrameNumberFromXPos(FDragSourcePoint.X);
+      for I := 0 to DragTracks.Count - 1 do
+      begin
+        DragTrack := DragTracks[I];
+        DragTrack.FDragInPoint   := DragTrack.InPoint + MovingFrames;
+        DragTrack.FDragOutPoint  := DragTrack.OutPoint + MovingFrames;
+
+        if DragTrack.FDragInPoint < 0 then
+        begin
+          DragTrack.FDragInPoint  := 0;
+          DragTrack.FDragOutPoint := DragTrack.FDragInPoint + DragTrack.Duration;
+        end;
+      end;
+//    GetParentForm(Self).Caption := IntToStr(X) + ' : ' + IntToStr(F);
+//      GetParentForm(Self).Caption := IntToStr(X) + ' : ' + IntToStr(MovingFrames);
+//     GetParentForm(Self).Caption := IntToStr(X) + ' : ' + IntToStr(MovingFrames);
+    end
+    else //if (FDragSaveHotSpotX <> FDragHotSpotX) then
+    begin
+      // DragMove를 2번 해줘야 맨 왼쪽의 라인이 겹치지 않음
+{      if FDragHotSpotX < FDragImage.GetHotSpot.X then
+      begin
+        FDragImage.DragMove(FDragImage.GetHotSpot.X, FDragOrgRect.Top + FDragImage.GetHotSpot.Y);
+  //      FDragXPos := BarWidth + 1;
+      end
+      else }FDragImage.DragMove(FDragHotSpotX, FDragOrgRect.Top + FDragImage.GetHotSpot.Y);
+      DrawDragLineNext;
+{      if FDragHotSpotX < FDragImage.GetHotSpot.X then FDragImage.DragMove(FDragImage.GetHotSpot.X, FDragOrgRect.Top + FDragImage.GetHotSpot.Y)
+      else }FDragImage.DragMove(FDragHotSpotX, FDragOrgRect.Top + FDragImage.GetHotSpot.Y);
+      for I := 0 to DragTracks.Count - 1 do
+      begin
+        DragTrack := DragTracks[I];
+        DragTrack.FDragInPoint   := DragTrack.InPoint + FDragFrames;
+        DragTrack.FDragOutPoint  := DragTrack.OutPoint + FDragFrames;
+
+        if DragTrack.FDragInPoint < 0 then
+        begin
+          DragTrack.FDragInPoint  := 0;
+          DragTrack.FDragOutPoint := DragTrack.FDragInPoint + DragTrack.Duration;
+        end;
+      end;
+//      GetParentForm(Self).Caption := IntToStr(X) + ' : ' + IntToStr(FDragFrames);
+//      GetParentForm(Self).Caption := IntToStr(FrameNumber) + ' : ' + IntToStr(DragTrack.FDragOutPoint) + ' : ' + IntToStr(FDragHotSpotX);
+//      FDragSaveHotSpotX := FDragHotSpotX;
+    end;
+    FDragTargetPoint := Point(X, Y);
+  end
+  else
+  begin
+    DrawDragLinePrev;
+    FDragImage.HideDragImage;
+  end;
+//  GetParentForm(Self).Caption := IntToStr(FDragHotSpotX);
+end;
+
+procedure TWMTimeLine.DoDragDrop(Source: TObject; X, Y: Integer);
+var
+  I, J: Integer;
+  MovingFrames, Dur: Integer;
+  TargetTrack, SubTrack, DragTrack: TTrack;
+  R: TRect;
+  Comp: TComposition;
+begin
+  // 드래그한 In/Out point 계산
+//  MovingFrames := GetFrameNumberFromXPos(X) - GetFrameNumberFromXPos(FDragSourcePoint.X);
+  for I := 0 to DragTracks.Count - 1 do
+  begin
+    DragTrack := DragTracks[I];
+    Dur := DragTrack.Duration;
+
+    DragTrack.InPoint   := DragTrack.FDragInPoint;// + MovingFrames;
+    DragTrack.OutPoint  := DragTrack.InPoint + Dur;
+//  GetParentForm(Self).Caption := IntToStr(FrameNumber) + ' : ' + IntToStr(DragTrack.InPoint) + ' : ' + IntToStr(DragTrack.OutPoint);
+  end;
+
+  // 선택된 Video 트랙 삭제
+  for I := 0 to VideoCompositionList.Count - 1 do
+    for J := VideoCompositions[I].Tracks.Count - 1 downto 0 do
+      if VideoCompositions[I].Tracks[J].Selected then VideoCompositions[I].Tracks.Delete(J);
+
+  // 선택된 Audio 트랙 삭제
+  for I := 0 to AudioCompositionList.Count - 1 do
+    for J := AudioCompositions[I].Tracks.Count - 1 downto 0 do
+      if AudioCompositions[I].Tracks[J].Selected then AudioCompositions[I].Tracks.Delete(J);
+
+  // 드래그한 트랙 추가
+  for I := 0 to DragTracks.Count - 1 do
+  begin
+    DragTrack := DragTracks[I];
+    if (DragTrack.DragTargetComp <> nil) then
+    begin
+      // 드래그한 트랙에 원본 트랙이 존재할 경우 처리
+      R := DragTrack.DragRect;
+      for J := DragTrack.DragTargetComp.Tracks.Count - 1  downto 0 do
+      begin
+        TargetTrack := DragTrack.DragTargetComp.Tracks[J];
+        if TrackInRect(TargetTrack, R) then
+        begin
+          // 드래그 트랙 영역안에 있으면 트랙 삭제
+          if (DragTrack.InPoint <= TargetTrack.InPoint) and
+             (DragTrack.OutPoint >= TargetTrack.OutPoint) then
+             TargetTrack.Free
+          // 드래그 트랙이 트랙 영역안에 있으면 분리
+          else if (DragTrack.InPoint > TargetTrack.InPoint) and
+                  (DragTrack.OutPoint < TargetTrack.OutPoint) then
+          begin
+            SubTrack := DragTrack.DragTargetComp.Tracks.Add;
+            SubTrack.Assign(TargetTrack);
+
+            TargetTrack.OutPoint := DragTrack.InPoint;
+            SubTrack.InPoint := DragTrack.OutPoint;
+          end
+          else if (DragTrack.InPoint > TargetTrack.InPoint) and
+                  (DragTrack.InPoint < TargetTrack.OutPoint) then
+            TargetTrack.OutPoint := DragTrack.InPoint
+          else if (DragTrack.OutPoint < TargetTrack.OutPoint) and
+                  (DragTrack.OutPoint > TargetTrack.InPoint) then
+            TargetTrack.InPoint := DragTrack.OutPoint;
+        end;
+      end;
+
+      SubTrack := DragTrack.DragTargetComp.Tracks.Add;
+      SubTrack.Assign(DragTrack);
+      SubTrack.DragSourceComp   := DragTrack.DragTargetComp;
+      SubTrack.DragTargetComp   := DragTrack.DragTargetComp;
+      SubTrack.DragTargetIndex  := DragTrack.DragTargetComp.Index;
+    end
+    else
+    begin
+      Comp := nil;
+      // 드래그한 Composition이 nil 이면 새로운 Composition 생성
+      if DragTrack.TrackType = ttVideo then
+        if DragTrack.DragTargetIndex > VideoCount - 1 then
+          Comp := AddVideoComposition
+        else Comp := VideoCompositions[DragTrack.DragTargetIndex]
+      else if DragTrack.TrackType = ttAudio then
+        if DragTrack.DragTargetIndex > AudioCount - 1 then
+          Comp := AddAudioComposition
+        else Comp := AudioCompositions[DragTrack.DragTargetIndex];
+
+      if Comp <> nil then
+      begin
+        Comp.CompositionBar.ViewStyle := vsCaption;
+        SubTrack := Comp.Tracks.Add;
+        SubTrack.Assign(DragTrack);
+        SubTrack.DragSourceComp   := Comp;
+        SubTrack.DragTargetComp   := Comp;
+        SubTrack.DragTargetIndex  := Comp.Index;
+      end;
+    end;
+  end;
+
+
+{  for I := SelectedTracks.Count - 1 downto 0 do
+  begin
+    Track := SelectedTracks[I];
+    if Track.TrackType = ttVideo then
+    begin
+      for J := 0 to VideoCompositionList.Count - 1 to
+        if Track = VideoCompositions[J].Tracks..
+    ShowMessage(SelectedTracks[I].Composition.Name);
+//    SelectedTracks[I].Composition;
+  end;  }
+
+//  SelectedTracks.Assign(DragTracks);
+
+//  if FDragImage <> nil then ShowMessage('1');
+end;
+
+procedure TWMTimeLine.DoEndDrag(Target: TObject; X, Y: Integer);
+begin
+  inherited DoEndDrag(Target, X, Y);
+  if Assigned(FHorzScrollThread) and not (FHorzScrollThread.Suspended) then FHorzScrollThread.Suspend;
+
+  DrawDragLinePrev;
+  Invalidate; // Cancel 시 잔상 처리
+
+  FDragImage.EndDrag;
+  FDragImage.Free;
+  FDragImage := nil;
+
+  FDragSourceComp := nil;
+  FDragTargetComp := nil;
+
+  FDragTracks.Clear;
+end;
+
+procedure TWMTimeLine.DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+//const
+//  HitTestValues: array[htVideoBlank.. htNowhere] of String = ('VideoBlank', 'AudioBlank', 'VideoComp', 'AudioComp', 'VideoScroll', 'AudioScroll',
+//  'HorzScrol', 'TimeLine', 'Rail', 'RailLine', 'Nowhere');
+var
+
+  P: TPoint;
+//  B: TBitmap;
+  I, XSub, HotSpotX, Gap: Integer;
+  Comp, DestComp, MinComp: TComposition;
+  DestCompBar: TCompositionBar;
+  Track: TTrack;
+  HitTests: TTLHitTests;
+  ReDraw: Boolean;
+begin
+//  FDragImage.HideDragImage;
+{  FDragImage.SetDragImage(0, 2, 2);
+  P := ClientToScreen(Point(X, Y));
+  FDragImage.DragMove(P.X, P.Y); }
+  inherited DragOver(Source, X, Y, State, Accept);
+//  GetParentForm(Self).Caption := IntToStr(X) + ': ' + IntToStr(Y);
+//ShowCursor(True);
+
+//  P := ClientToScreen(Point(X, Y));
+{  if BA.Width <> ClientWidth then
+  begin
+  FDragImage.EndDrag;
+  FDragImage.Width := ClientWidth;
+  FDragImage.Height := ClientHeight;
+  BA.Width := ClientWidth;
+  BA.Height := ClientHeight;
+  BA.Canvas.Brush.Style := bsClear;
+  BA.Canvas.Brush.Color := clWhite;
+  BA.Canvas.FillRect(Rect(0, 0, 400, 400));
+  BA.Canvas.Brush.Color := clYellow;
+  BA.Canvas.FillRect(Rect(0, 0, 100, 100));
+  BA.Canvas.Brush.Color := clRed;
+  BA.Canvas.FillRect(Rect(300, 200, 400, 400));
+  BA.Canvas.TextOut(0, 0, 'asdasdasdasdasd');
+//  FDragImage.Delete(0);
+  FDragImage.AddMasked(BA, clWhite);
+  FDragImage.SetDragImage(0, 2, 2);
+
+  FDragImage.BeginDrag(GetDesktopWindow, P.X, P.Y);
+  end; }
+//  FDragImage.DragCursor := crDrag;
+//  FDragImage.SetDragImage(0, 2, 100);
+
+
+
+  HitTests := GetHitTestInfoAt(X, Y);
+//  GetParentForm(Self).Caption := HitTestValues[HitTest];
+  DestComp := GetCompositionAt(X, Y);
+  DestCompBar := GetCompositionBarAt(X, Y);
+//  Accept := True;
+//  exit;
+  Accept := (FDragSourceComp <> nil) and
+            (((FDragSourceComp is TVideoComposition) and (htVideoComp in HitTests) and (DestComp <> nil) and not (DestComp.CompositionBar.Locking)) or
+             ((FDragSourceComp is TAudioComposition) and (htAudioComp in HitTests) and (DestComp <> nil) and not (DestComp.CompositionBar.Locking)) or
+             ((FDragSourceComp is TVideoComposition) and (htVideoBlank in HitTests)) or
+             ((FDragSourceComp is TAudioComposition) and (htAudioBlank in HitTests)) or
+             ((FDragSourceComp is TVideoComposition) and (htVideoCompBar in HitTests) and (DestCompBar <> nil) and not (DestCompBar.Locking)) or
+             ((FDragSourceComp is TAudioComposition) and (htAudioCompBar in HitTests) and (DestCompBar <> nil) and not (DestCompBar.Locking)) or
+             ((FDragSourceComp is TVideoComposition) and (htVideoBarBlank in HitTests)) or
+             ((FDragSourceComp is TAudioComposition) and (htAudioBarBlank in HitTests)) or
+             (htToLeft in HitTests) or (htToRight in HitTests));
+end;
+
+procedure TWMTimeLine.Invalidate;
+begin
+  FRailPainted := False;
+  inherited;
+end;
+
+function TWMTimeLine.AddVideoComposition: TComposition;
+var
+  CompBar: TCompositionBar;
+  PComp: PCompositionInfo;
+begin
+  with VideoCompositionList do
+  begin
+    CompBar := TVideoCompositionBar.Create(VideoGroupBar, Count);
+    Result := TVideoComposition.Create(VideoGroup, Count);
+
+    CompBar.FComposition := Result;
+    Result.FCompositionBar := CompBar;
+
+    PComp := New(PCompositionInfo);
+    PComp^.CompositionBar := CompBar;
+    PComp^.Composition    := Result;
+    Add(PComp);
+
+    FVideoCount := Count;
+  end;
+  VideoGroup.AdjustComposition;
+  VideoGroupBar.AdjustComposition;
+end;
+
+function TWMTimeLine.AddAudioComposition: TComposition;
+var
+  CompBar: TCompositionBar;
+  PComp: PCompositionInfo;
+begin
+  with AudioCompositionList do
+  begin
+    CompBar := TAudioCompositionBar.Create(AudioGroupBar, Count);
+    Result := TAudioComposition.Create(AudioGroup, Count);
+
+    CompBar.FComposition := Result;
+    Result.FCompositionBar := CompBar;
+
+    PComp := New(PCompositionInfo);
+    PComp^.CompositionBar := CompBar;
+    PComp^.Composition    := Result;
+    Add(PComp);
+
+    FAudioCount := Count;
+  end;
+  AudioGroup.AdjustComposition;
+  AudioGroupBar.AdjustComposition;
+end;
+
+function TWMTimeLine.InsertVideoComposition(AIndex: Integer): TComposition;
+var
+  CompBar: TCompositionBar;
+  PComp: PCompositionInfo;
+begin
+  with VideoCompositionList do
+  begin
+    CompBar := TVideoCompositionBar.Create(VideoGroupBar, AIndex);
+    Result := TVideoComposition.Create(VideoGroup, AIndex);
+
+    CompBar.FComposition := Result;
+    Result.FCompositionBar := CompBar;
+
+    PComp := New(PCompositionInfo);
+    PComp^.CompositionBar := CompBar;
+    PComp^.Composition    := Result;
+    Insert(AIndex, PComp);
+
+    FVideoCount := Count;
+    IndexingVideoComposition;
+  end;
+  VideoGroup.AdjustComposition;
+  VideoGroupBar.AdjustComposition;
+end;
+
+function TWMTimeLine.InsertAudioComposition(AIndex: Integer): TComposition;
+var
+  CompBar: TCompositionBar;
+  PComp: PCompositionInfo;
+begin
+  with AudioCompositionList do
+  begin
+    CompBar := TAudioCompositionBar.Create(AudioGroupBar, AIndex);
+    Result := TAudioComposition.Create(AudioGroup, AIndex);
+
+    CompBar.FComposition := Result;
+    Result.FCompositionBar := CompBar;
+
+    PComp := New(PCompositionInfo);
+    PComp^.CompositionBar := CompBar;
+    PComp^.Composition    := Result;
+    Insert(AIndex, PComp);
+
+    FAudioCount := Count;
+    IndexingAudioComposition;
+  end;
+  AudioGroup.AdjustComposition;
+  AudioGroupBar.AdjustComposition;
+end;
+
+procedure TWMTimeLine.DeleteVideoComposition(AIndex: Integer);
+begin
+  with VideoCompositionList do
+    if AIndex <= Count - 1 then
+    begin
+      TVideoCompositionBar(VideoCompositionBars[AIndex]).FComposition := nil;
+      TVideoComposition(VideoCompositions[AIndex]).FCompositionBar := nil;
+
+      TVideoCompositionBar(VideoCompositionBars[AIndex]).Free;
+      TVideoComposition(VideoCompositions[AIndex]).Free;
+      Dispose(VideoCompositionList[AIndex]);
+
+      Delete(AIndex);
+      FVideoCount := Count;
+      IndexingVideoComposition;
+    end;
+  VideoGroup.AdjustComposition;
+  VideoGroupBar.AdjustComposition;
+end;
+
+procedure TWMTimeLine.DeleteAudioComposition(AIndex: Integer);
+begin
+  with AudioCompositionList do
+    if AIndex <= Count - 1 then
+    begin
+      TAudioCompositionBar(AudioCompositionBars[AIndex]).FComposition := nil;
+      TAudioComposition(AudioCompositions[AIndex]).FCompositionBar := nil;
+
+      TAudioCompositionBar(AudioCompositionBars[AIndex]).Free;
+      TAudioComposition(AudioCompositions[AIndex]).Free;
+      Dispose(AudioCompositionList[AIndex]);
+
+      Delete(AIndex);
+      FAudioCount := Count;
+      IndexingVideoComposition;
+    end;
+  AudioGroup.AdjustComposition;
+  AudioGroupBar.AdjustComposition;
+end;
+
+function TWMTimeLine.GetVideoCompositionHeight: Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to FVideoCompositionList.Count - 1 do
+  begin
+    Inc(Result, VideoCompositions[I].Height);
+  end;
+  Dec(Result, 2);
+end;
+
+function TWMTimeLine.GetAudioCompositionHeight: Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to FAudioCompositionList.Count - 1 do
+  begin
+    Inc(Result, AudioCompositions[I].Height);
+  end;
+  Dec(Result, 2);
+end;
+
+function TWMTimeLine.GetVideoCompositionBarHeight: Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to FVideoCompositionList.Count - 1 do
+  begin
+    Inc(Result, VideoCompositionBars[I].Height);
+  end;
+  Dec(Result, 2);
+end;
+
+function TWMTimeLine.GetAudioCompositionBarHeight: Integer;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to FAudioCompositionList.Count - 1 do
+  begin
+    Inc(Result, AudioCompositionBars[I].Height);
+  end;
+  Dec(Result, 2);
+end;
+
+function TWMTimeLine.GetFrameNumberFromXPos(X: Integer): Integer;
+begin
+  with FTimeBarProperty do
+  begin
+    Result := Round((X - FCompositionBarProperty.Width + HorzScrollPos - 1) / (FrameGap / FrameSkip));
+    if (Result < 0) then Result := 0;
+  end;
+end;
+
+function TWMTimeLine.GetXPosFromFrameNumber(F: Integer): Integer;
+begin
+  with FTimeBarProperty do
+  begin
+    Result := Round(F * (FrameGap / FrameSkip)) + FCompositionBarProperty.Width - HorzScrollPos + 1;
+  end;
+end;
+
+function TWMTimeLine.GetHitTestInfoAt(X, Y: Integer): TTLHitTests;
+var
+  I: Integer;
+  P, C: TPoint;
+  CompRect, ScrollRect: TRect;
+begin
+  Result := [];
+
+  P := Point(X, Y);
+  if PtInRect(FRailRect, P) then Include(Result, htRail);
+  if PtInRect(FRailLineRect, P) then Include(Result, htRailLine);
+  if PtInRect(TimeBar.FTimeZoneRect, P) then Include(Result, htTimeZone);
+  if PtInRect(TimeBar.FTimecodeBarRect, P) then Include(Result, htTimecodeBar);
+  if PtInRect(FNowhereRect, P) then Include(Result, htNowhere);
+  if PtInRect(VideoGroup.DisplayRect, P) then
+  begin
+    if P.X >= VideoGroup.DisplayRect.Right - GetSystemMetrics(SM_CXVSCROLL) then
+      Include(Result, htVideoScroll)
+    else
+    begin
+      for I := 0 to VideoCompositionList.Count - 1 do
+        if PtInRect(VideoCompositions[I].DisplayRect, P) then
+        begin
+          Include(Result, htVideoComp);
+          break;
+        end;
+
+      if not (htVideoComp in Result) then Include(Result, htVideoBlank);
+    end;
+  end
+  else if PtInRect(AudioGroup.DisplayRect, P) then
+  begin
+    if P.X >= AudioGroup.DisplayRect.Right - GetSystemMetrics(SM_CXVSCROLL) then
+      Include(Result, htAudioScroll)
+    else if P.Y >= AudioGroup.DisplayRect.Bottom - GetSystemMetrics(SM_CYHSCROLL) then
+      Include(Result, htHorzScroll)
+    else
+    begin
+      for I := 0 to AudioCompositionList.Count - 1 do
+        if PtInRect(AudioCompositions[I].DisplayRect, P) then
+        begin
+          Include(Result, htAudioComp);
+          break;
+        end;
+
+      if not (htAudioComp in Result) then Include(Result, htAudioBlank);
+    end;
+  end;
+
+  if PtInRect(VideoGroupBar.DisplayRect, P) then
+  begin
+    for I := 0 to VideoCompositionList.Count - 1 do
+      if PtInRect(VideoCompositionBars[I].DisplayRect, P) then
+      begin
+        Include(Result, htVideoCompBar);
+        break;
+      end;
+
+    if not (htVideoCompBar in Result) then Include(Result, htVideoBarBlank);
+
+    for I := 0 to VideoCompositionList.Count - 1 do
+      if (VideoCompositionBars[I].ViewStyle <> vsCaption) and
+         (PtInRect(VideoCompositionBars[I].DisplayRect, P)) and
+         (InRange(P.Y, VideoCompositionBars[I].DisplayRect.Top + 1, VideoCompositionBars[I].DisplayRect.Top + 5)) then
+      begin
+        Include(Result, htVideoCompSplit);
+        break;
+      end;
+  end
+  else if PtInRect(AudioGroupBar.DisplayRect, P) then
+  begin
+    for I := 0 to AudioCompositionList.Count - 1 do
+      if PtInRect(AudioCompositionBars[I].DisplayRect, P) then
+      begin
+        Include(Result, htAudioCompBar);
+        break;
+      end;
+
+    if not (htAudioCompBar in Result) then Include(Result, htAudioBarBlank);
+
+    for I := 0 to AudioCompositionList.Count - 1 do
+      if (AudioCompositionBars[I].ViewStyle <> vsCaption) and
+         (PtInRect(AudioCompositionBars[I].DisplayRect, P)) and
+         (InRange(P.Y, AudioCompositionBars[I].DisplayRect.Bottom - 5, AudioCompositionBars[I].DisplayRect.Bottom - 1)) then
+      begin
+        Include(Result, htAudioCompSplit);
+        break;
+      end;
+  end;
+
+  if PtInRect(FGroupVertSplitRect, P) then Include(Result, htGroupVertSplit);
+  if PtInRect(FCompHorzSplitRect, P) then Include(Result, htCompHorzSplit);
+
+  if (P.X < 0) then Include(Result, htToLeft);
+  if (P.X > ClientWidth) then Include(Result, htToRight);
+//  else
+
+
+exit;
+{    P := ClientToScreen(P);
+
+    C := VideoGroup.ScreenToClient(P);
+    CompRect := VideoGroup.ClientRect;
+    if PtInRect(CompRect, C) then
+    begin
+      CompRect.Top := CompRect.Bottom - GetVideoCompositionHeight + 1;
+      if PtInRect(CompRect, C) then Result := htVideoComp
+      else Result := htVideoBlank;
+    end
+    else
+    begin
+      ScrollRect := CompRect;
+      ScrollRect.Left := CompRect.Right + 1;
+      ScrollRect.Right := CompRect.Right + GetSystemMetrics(SM_CXVSCROLL);
+      if PtInRect(ScrollRect, C) then Result := htVideoScroll;
+    end;
+
+    C := AudioGroup.ScreenToClient(P);
+    CompRect := AudioGroup.ClientRect;
+    if PtInRect(CompRect, C) then
+    begin
+      CompRect.Bottom := CompRect.Top + GetAudioCompositionHeight + 1;
+      if PtInRect(CompRect, C) then Result := htAudioComp
+      else Result := htAudioBlank;
+    end
+    else
+    begin
+      ScrollRect := CompRect;
+      ScrollRect.Left := CompRect.Right + 1;
+      ScrollRect.Right := CompRect.Right + GetSystemMetrics(SM_CXVSCROLL);
+      if PtInRect(ScrollRect, C) then Result := htAudioScroll;
+
+      ScrollRect := CompRect;
+      ScrollRect.Top := CompRect.Bottom + 1;
+      ScrollRect.Bottom := CompRect.Bottom + GetSystemMetrics(SM_CYHSCROLL);
+      if PtInRect(ScrollRect, C) then Result := htHorzScroll;
+    end;
+  end; }
+end;
+
+function TWMTimeLine.GetCompositionAt(X, Y: Integer): TComposition;
+var
+  P: TPoint;
+  I: Integer;
+  R: TRect;
+  Track: TTrack;
+begin
+  Result := nil;
+
+  for I := 0 to VideoCompositionList.Count - 1 do
+  begin
+    if PtInRect(VideoCompositions[I].DisplayRect, Point(X, Y)) then
+    begin
+      Result := VideoCompositions[I];
+      exit;
+    end;
+  end;
+
+  for I := 0 to AudioCompositionList.Count - 1 do
+  begin
+    if PtInRect(AudioCompositions[I].DisplayRect, Point(X, Y)) then
+    begin
+      Result := AudioCompositions[I];
+      exit;
+    end;
+  end;
+end;
+
+function TWMTimeLine.GetCompositionBarAt(X, Y: Integer): TCompositionBar;
+var
+  I: Integer;
+begin
+  Result := nil;
+
+  for I := 0 to VideoCompositionList.Count - 1 do
+  begin
+    if PtInRect(VideoCompositionBars[I].DisplayRect, Point(X, Y)) then
+    begin
+      Result := VideoCompositionBars[I];
+      exit;
+    end;
+  end;
+
+  for I := 0 to AudioCompositionList.Count - 1 do
+  begin
+    if PtInRect(AudioCompositionBars[I].DisplayRect, Point(X, Y)) then
+    begin
+      Result := AudioCompositionBars[I];
+      exit;
+    end;
+  end;
+end;
+
+function TWMTimeLine.MoveDragComp(ATrack: TTrack; ACount: Integer): Boolean;
+var
+  SourceComp, TargetComp: TComposition;
+begin
+  Result := False;
+  if ATrack = nil then exit;
+  if ATrack.DragSourceComp = nil then exit;
+
+  SourceComp := ATrack.DragSourceComp;
+  if SourceComp is TVideoComposition then
+  begin
+    if (SourceComp.Index >= 0) and (SourceComp.Index + ACount < VideoCount) then
+    begin
+      TargetComp := VideoCompositions[SourceComp.Index + ACount];
+      if ATrack.DragTargetComp <> TargetComp then
+      begin
+        ATrack.DragTargetComp   := TargetComp;
+        ATrack.DragTargetIndex  := TargetComp.Index;
+        Result := True;
+      end;
+    end
+    else
+    begin
+      ATrack.DragTargetComp   := nil;
+      ATrack.DragTargetIndex  := -1;
+      Result := True;
+    end;
+  end
+  else if SourceComp is TAudioComposition then
+  begin
+    if (SourceComp.Index >= 0) and (SourceComp.Index + ACount < AudioCount) then
+    begin
+      TargetComp := AudioCompositions[SourceComp.Index + ACount];
+      if ATrack.DragTargetComp <> AudioCompositions[SourceComp.Index + ACount] then
+      begin
+        ATrack.DragTargetComp   := TargetComp;
+        ATrack.DragTargetIndex  := TargetComp.Index;
+        Result := True;
+      end;
+    end
+    else
+    begin
+      ATrack.DragTargetComp   := nil;
+      ATrack.DragTargetIndex  := -1;
+      Result := True;
+    end;
+  end;
+end;
+
+function TWMTimeLine.GetGapComp(ASrcComp, ADestComp: TComposition): Integer;
+var
+  SrcIndex, DestIndex: Integer;
+begin
+  Result := 0;
+  if ASrcComp = nil then exit;
+
+  SrcIndex := ASrcComp.Index;
+  if ADestComp <> nil then DestIndex := ADestComp.Index
+  else if (ASrcComp is TVideoComposition) then DestIndex := VideoCompositionList.Count
+  else if (ASrcComp is TAudioComposition) then DestIndex := AudioCompositionList.Count;
+
+  Result := DestIndex - SrcIndex;
+end;
+
+function TWMTimeLine.GetDragMinComp(AComp: TComposition): TComposition;
+var
+  I: Integer;
+  Track: TTrack;
+begin
+  Result := nil;
+  if AComp = nil then exit;
+
+  for I := 0 to DragTracks.Count - 1 do
+  begin
+    Track := DragTracks[I];
+    if (Track.DragSourceComp <> nil) and (AComp.ClassType = Track.DragSourceComp.ClassType) then
+    begin
+      if Result = nil then Result := Track.DragSourceComp
+      else if Result.Index > Track.DragSourceComp.Index then
+        Result := Track.DragSourceComp;
+    end;
+  end;
+end;
+
+function TWMTimeLine.GetDragMaxComp(AComp: TComposition): TComposition;
+var
+  I: Integer;
+  Track: TTrack;
+begin
+  Result := nil;
+  if AComp = nil then exit;
+
+  for I := 0 to DragTracks.Count - 1 do
+  begin
+    Track := DragTracks[I];
+    if (Track.DragSourceComp <> nil) and (AComp.ClassType = Track.DragSourceComp.ClassType) then
+    begin
+      if Result = nil then Result := Track.DragSourceComp
+      else if Result.Index < Track.DragSourceComp.Index then
+        Result := Track.DragSourceComp;
+    end;
+  end;
+end;
+
+function TWMTimeLine.GetTrackAt(X, Y: Integer): TTrack;
+var
+  P: TPoint;
+  I, J: Integer;
+  R: TRect;
+  Track: TTrack;
+begin
+  Result := nil;
+
+  for I := 0 to VideoCompositionList.Count - 1 do
+  begin
+    for J := 0 to VideoCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := VideoCompositions[I].Tracks[J];
+      if PtInRect(Track.DisplayRect, Point(X, Y)) then
+      begin
+        Result := Track;
+        exit;
+      end;
+    end;
+  end;
+
+  for I := 0 to AudioCompositionList.Count - 1 do
+  begin
+    for J := 0 to AudioCompositions[I].Tracks.Count - 1 do
+    begin
+      Track := AudioCompositions[I].Tracks[J];
+      if PtInRect(Track.DisplayRect, Point(X, Y)) then
+      begin
+        Result := Track;
+        exit;
+      end;
+    end;
+  end;
+
+  exit;
+
+  P := ClientToScreen(Point(X, Y));
+  P := VideoGroup.ScreenToClient(P);
+  if PtInRect(VideoGroup.ClientRect, P) then
+  begin
+    for I := 0 to VideoCompositionList.Count - 1 do
+    begin
+      R := VideoCompositions[I].ClientRect;
+      R.TopLeft := VideoCompositions[I].ClientToScreen(R.TopLeft);
+      R.BottomRight := VideoCompositions[I].ClientToScreen(R.BottomRight);
+
+      R.TopLeft := VideoGroup.ScreenToClient(R.TopLeft);
+      R.BottomRight := VideoGroup.ScreenToClient(R.BottomRight);
+
+      for J := 0 to VideoCompositions[I].Tracks.Count - 1 do
+      begin
+        Track := VideoCompositions[I].Tracks[J];
+
+        R.Left  := GetXPosFromFrameNumber(Track.InPoint);
+        R.Right := GetXPosFromFrameNumber(Track.OutPoint);
+        if InRange(P.X, R.Left, R.Right) and InRange(P.Y, R.Top, R.Bottom) then
+        begin
+          Result := Track;
+          exit;
+        end;
+      end;
+    end;
+    exit;
+  end;
+
+  P := ClientToScreen(Point(X, Y));
+  P := AudioGroup.ScreenToClient(P);
+  if PtInRect(AudioGroup.ClientRect, P) then
+  begin
+    for I := 0 to AudioCompositionList.Count - 1 do
+    begin
+      R := AudioCompositions[I].ClientRect;
+      R.TopLeft := AudioCompositions[I].ClientToScreen(R.TopLeft);
+      R.BottomRight := AudioCompositions[I].ClientToScreen(R.BottomRight);
+
+      R.TopLeft := AudioGroup.ScreenToClient(R.TopLeft);
+      R.BottomRight := AudioGroup.ScreenToClient(R.BottomRight);
+
+      for J := 0 to AudioCompositions[I].Tracks.Count - 1 do
+      begin
+        Track := AudioCompositions[I].Tracks[J];
+
+        R.Left  := GetXPosFromFrameNumber(Track.InPoint);
+        R.Right := GetXPosFromFrameNumber(Track.OutPoint);
+        if InRange(P.X, R.Left, R.Right) and InRange(P.Y, R.Top, R.Bottom) then
+        begin
+          Result := Track;
+          exit;
+        end;
+      end;
+    end;
+    exit;
+  end;
+{
+  for I := 0 to Tracks.Count - 1 do
+  begin
+    Track := Tracks[I];
+    InXPos  := TimeLine.GetXPosFromFrameNumber(Track.InPoint);
+    OutXPos := TimeLine.GetXPosFromFrameNumber(Track.OutPoint);
+    if InRange(X, InXPos, OutXPos) then
+    begin
+      Result := Track;
+      exit;
+    end;
+  end;  }
+end;
+
+function TWMTimeLine.TrackInRect(ATrack: TTrack; ARect: TRect): Boolean;
+var
+  R: TRect;
+  I, J: Integer;
+begin
+  Result := False;
+  if ATrack = nil then exit;
+
+  R := ATrack.DisplayRect;
+  if ((InRange(ARect.Top, R.Top, R.Bottom) or InRange(ARect.Bottom, R.Top, R.Bottom)) and (InRange(ARect.Left, R.Left, R.Right) or InRange(ARect.Right, R.Left, R.Right) or
+                                                                                           InRange(R.Left, ARect.Left, ARect.Right) or InRange(R.Right, ARect.Left, ARect.Right))) or
+     ((InRange(R.Top, ARect.Top, ARect.Bottom) or InRange(R.Bottom, ARect.Top, ARect.Bottom)) and (InRange(ARect.Left, R.Left, R.Right) or InRange(ARect.Right, R.Left, R.Right) or
+                                                                                                   InRange(R.Left, ARect.Left, ARect.Right) or InRange(R.Right, ARect.Left, ARect.Right))) then
+    Result := True;
+end;
+
+procedure TWMTimeLine.TrackSeletedAll(Value: Boolean);
+var
+  I: Integer;
+begin
+  for I := 0 to VideoCompositionList.Count - 1 do
+    VideoCompositions[I].SeletedAll(Value);
+
+  for I := 0 to AudioCompositionList.Count - 1 do
+    AudioCompositions[I].SeletedAll(Value);
+end;
+
+procedure TWMTimeLine.ZoomToFit;
+begin
+  with FTimeBarProperty do
+  begin
+//    DrawPrev;
+//    FFrameCount := 100;
+    FFrameGap := 7;
+    FFrameStep := 15;
+    FFrameSkip := Round((FFrameCount) / (FAudioGroup.ClientWidth - 2) * FFrameGap);
+    if ((FAudioGroup.ClientWidth - 2) < ((FFrameCount div FFrameSkip) * FFrameGap)) then
+    begin
+      FFrameGap := Trunc((FAudioGroup.ClientWidth - 2) / (FFrameCount / FrameSkip));
+    end;
+
+    if FFrameSkip <= 1 then
+    begin
+      FFrameGap := (FAudioGroup.ClientWidth - 2) div FFrameCount;
+      FFrameSkip := 1;
+    end;
+    UpdateScrollRange;
+//    FTimeBar.DrawTime;
+//    FControl.VideoCompositions[0].DrawPanel;
+//    FControl.AudioCompositions[0].DrawPanel;
+//    DrawNext;
+
+    Invalidate;
+//    FControl.UpdateScrollRange;
+//    VideoCompositions[0].Paint;
+//    AudioCompositions[0].Paint;
+//    FTimeBar.Paint;
+  end;
+//  ShowMessage(IntToStr(GetFrameNumberFromXPos(ClientWidth - 1)));
+end;
+
+{ TTimeBarProperty}
+
+constructor TTimeBarProperty.Create(ATimeLine: TWMTimeLine);
+begin
+  FTimeLine := ATimeLine;
+
+  FHeight     := 32;
+  FFrameCount := 180000;
+  FFrameRate  := FrameRate29_97;
+  FFrameStep  := 15;
+  FFrameGap   := 7;
+  FFrameSkip  := 30;
+
+  FBarGap   := 14;
+  FBarLarge := 20;
+  FBarSmall := 10;
+  FBarColor := clGray;
+
+  FColor    := clSilver;
+  FFont     := TFont.Create;
+  FFont.OnChange := FontChanged;
+
+  FRailImage := TPicture.Create;
+
+  FSnap := True;
+end;
+
+destructor TTimeBarProperty.Destroy;
+begin
+  FFont.Free;
+  FRailImage.Free;
+  inherited;
+end;
+
+procedure TTimeBarProperty.Assign(Source: TPersistent);
+var
+  TimeBarProperty: TTimeBarProperty;
+begin
+  if Source is TTimeBarProperty then
+  begin
+    TimeBarProperty := TTimeBarProperty(Source);
+    Height := TimeBarProperty.Height;
+    FrameCount := TimeBarProperty.FrameCount;
+    FrameRate := TimeBarProperty.FrameRate;
+    FrameStep := TimeBarProperty.FrameStep;
+    FrameGap := TimeBarProperty.FrameGap;
+    FrameSkip := TimeBarProperty.FrameSkip;
+    BarGap := TimeBarProperty.BarGap;
+    BarLarge := TimeBarProperty.BarLarge;
+    BarSmall := TimeBarProperty.BarSmall;
+    BarColor := TimeBarProperty.BarColor;
+    Color := TimeBarProperty.Color;
+    Font := TimeBarProperty.Font;
+    RailImage.Assign(TimeBarProperty.RailImage);
+    Snap := TimeBarProperty.Snap;
+  end
+  else inherited Assign(Source);
+end;
+
+procedure TTimeBarProperty.SetHeight(Value: Integer);
+begin
+  if FHeight <> Value then
+  begin
+    FHeight := Value;
+    with TimeLine do Perform(WM_SIZE, SIZE_RESTORED, MakeLParam(ClientWidth, ClientHeight));
+  end;
+end;
+
+procedure TTimeBarProperty.SetFrameCount(Value: Integer);
+begin
+  if FFrameCount <> Value then
+  begin
+//    FControl.DrawPrev;
+    FFrameCount := Value;
+    TimeLine.UpdateScrollRange;
+//    FControl.TimeBar.DrawTime;
+//    FControl.VideoCompositions[0].Paint;
+   //FControl.AudioCompositions[0].Paint;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetFrameRate(Value: Double);
+begin
+  if FFrameRate <> Value then
+  begin
+//    FControl.DrawPrev;
+    FFrameRate := Value;
+    TimeLine.UpdateScrollRange;
+//    FControl.TimeBar.DrawTime;
+//    FControl.VideoCompositions[0].Paint;
+   //FControl.AudioCompositions[0].Paint;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetFrameStep(Value: Integer);
+begin
+  if FFrameStep  <> Value then
+  begin
+//    FControl.DrawPrev;
+    FFrameStep  := Value;
+    TimeLine.UpdateScrollRange;
+//    FControl.TimeBar.DrawTime;
+//    FControl.VideoCompositions[0].Paint;
+   //FControl.AudioCompositions[0].Paint;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetFrameGap(Value: Integer);
+begin
+  if FFrameGap  <> Value then
+  begin
+//    FControl.DrawPrev;
+    FFrameGap  := Value;
+    TimeLine.UpdateScrollRange;
+//    FControl.TimeBar.DrawTime;
+//    FControl.VideoCompositions[0].Paint;
+   //FControl.AudioCompositions[0].Paint;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetFrameSkip(Value: Integer);
+begin
+  if FFrameSkip  <> Value then
+  begin
+//    FControl.DrawPrev;
+    FFrameSkip  := Value;
+    TimeLine.UpdateScrollRange;
+//    FControl.TimeBar.DrawTime;
+//    FControl.VideoCompositions[0].Paint;
+   //FControl.AudioCompositions[0].Paint;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetBarGap(Value: Integer);
+begin
+  if FBarGap  <> Value then
+  begin
+//    FControl.DrawPrev;
+    FBarGap  := Value;
+//    FControl.TimeBar.DrawTime;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetBarLarge(Value: Integer);
+begin
+  if FBarLarge  <> Value then
+  begin
+//    FControl.DrawPrev;
+    FBarLarge  := Value;
+//    FControl.TimeBar.DrawTime;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetBarSmall(Value: Integer);
+begin
+  if FBarSmall  <> Value then
+  begin
+//    FControl.DrawPrev;
+    FBarSmall  := Value;
+//    FControl.TimeBar.DrawTime;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetBarColor(Value: TColor);
+begin
+  if FBarColor <> Value then
+  begin
+//    FControl.DrawPrev;
+    FBarColor := Value;
+//    FControl.TimeBar.DrawTime;
+//    FControl.DrawNext;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetColor(Value: TColor);
+begin
+  if FColor <> Value then
+  begin
+    FColor := Value;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TTimeBarProperty.SetFont(Value: TFont);
+begin
+  FFont.Assign(Value);
+end;
+
+procedure TTimeBarProperty.SetRailImage(Value: TPicture);
+begin
+//  DrawPrev;
+  FRailImage.Assign(Value);
+//  FControl.TimeBar.DrawTime;
+//  DrawNext;
+  TimeLine.Invalidate;
+end;
+
+procedure TTimeBarProperty.SetSnap(Value: Boolean);
+begin
+  if FSnap <> Value then FSnap := Value;
+end;
+
+procedure TTimeBarProperty.FontChanged(Sender: TObject);
+begin
+  TimeLine.Invalidate;
+end;
+
+{ TCompositionBarProperty}
+
+constructor TCompositionBarProperty.Create(ATimeLine: TWMTimeLine);
+begin
+  FTimeLine := ATimeLine;
+
+  FMinWidth := 120;
+  FMaxWidth := 240;
+
+  FMinHeight := 48;
+  FMaxHeight := 480;
+
+  FWidth := 120;
+  FCaptionHeight := 20;
+
+  FColor := $00D8E9EC;
+  FSelectedColor := $00C2D2D4;
+end;
+
+destructor TCompositionBarProperty.Destroy;
+begin
+  inherited;
+end;
+
+procedure TCompositionBarProperty.Assign(Source: TPersistent);
+var
+  CompositionBarProperty: TCompositionBarProperty;
+begin
+  if Source is TCompositionBarProperty then
+  begin
+    CompositionBarProperty := TCompositionBarProperty(Source);
+    MinWidth := CompositionBarProperty.MinWidth;
+    MaxWidth := CompositionBarProperty.MaxWidth;
+    MinHeight := CompositionBarProperty.MinHeight;
+    MaxHeight := CompositionBarProperty.MaxHeight;
+    Width := CompositionBarProperty.Width;
+    Color := CompositionBarProperty.Color;
+    SelectedColor := CompositionBarProperty.SelectedColor;
+  end
+  else inherited Assign(Source);
+end;
+
+procedure TCompositionBarProperty.SetMinWidth(Value: Integer);
+begin
+  if Value < 0 then exit;
+  if FMinWidth <> Value then
+  begin
+    FMinWidth := Value;
+  end;
+end;
+
+procedure TCompositionBarProperty.SetMaxWidth(Value: Integer);
+begin
+  if Value < 0 then exit;
+  if FMaxWidth <> Value then
+  begin
+    FMaxWidth := Value;
+  end;
+end;
+
+procedure TCompositionBarProperty.SetMinHeight(Value: Integer);
+begin
+  if Value < 0 then exit;
+  if FMinHeight <> Value then
+  begin
+    FMinHeight := Value;
+  end;
+end;
+
+procedure TCompositionBarProperty.SetMaxHeight(Value: Integer);
+begin
+  if Value < 0 then exit;
+  if FMaxHeight <> Value then
+  begin
+    FMaxHeight := Value;
+  end;
+end; 
+
+procedure TCompositionBarProperty.SetWidth(Value: Integer);
+begin
+  if Value < 0 then exit;
+  if FWidth <> Value then
+  begin
+    FWidth := Value;
+    TimeLine.Perform(WM_SIZE, SIZE_RESTORED, MakeLParam(TimeLine.ClientWidth, TimeLine.ClientHeight));
+  end;
+end;
+
+procedure TCompositionBarProperty.SetCaptionHeight(Value: Integer);
+begin
+  if FCaptionHeight <> Value then
+  begin
+    FCaptionHeight := Value;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TCompositionBarProperty.SetColor(Value: TColor);
+begin
+  if FColor <> Value then
+  begin
+    FColor := Value;
+    TimeLine.Invalidate;
+  end;
+end;
+
+procedure TCompositionBarProperty.SetSelectedColor(Value: TColor);
+begin
+  if FSelectedColor <> Value then
+  begin
+    FSelectedColor := Value;
+    TimeLine.Invalidate;
+  end;
+end;
+
+{ TTimeBar }
+
+procedure TTimeBar.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+  with Params do
+  begin
+//    WindowClass.style := WindowClass.style and not (CS_HREDRAW or CS_VREDRAW);
+  end;
+//  Params.ExStyle := Params.ExStyle or WS_EX_TRANSPARENT;
+end; 
+
+constructor TTimeBar.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+{  TControlStyle = set of (csAcceptsControls, csCaptureMouse,
+    csDesignInteractive, csClickEvents, csFramed, csSetCaption, csOpaque,
+    csDoubleClicks, csFixedWidth, csFixedHeight, csNoDesignVisible,
+    csReplicatable, csNoStdEvents, csDisplayDragImage, csReflector,
+    csActionClient, csMenuEvents, csNeedsBorderPaint, csParentBackground); }
+
+
+  ControlStyle := ControlStyle + [csOpaque];
+  FTimeLine := ATimeLine;
+  Parent := ATimeLine;
+
+  FTimecodePanel := TWMPanel.Create(Self);
+  FTimecodePanel.Parent := Self;
+  FTimecodePanel.Color  := $00CFCCCB;
+  FTimecodePanel.ColorHighLight := $0069615E;
+  FTimecodePanel.ColorShadow    := $00F3F2F2;
+{  FTimecodeEdit := TCMEdit.Create(Self);
+  FTimecodeEdit.Parent := Self;
+  FTimecodeEdit.EditFormat := '99:99:99:99';
+  FTimecodeEdit.Ctl3D := False; }
+//  Height := AControl.TimeBarProperty.Height;
+//  Align := alTop;
+//  inherited Create(AOwner);
+//  FControl := AControl;
+
+//  ControlStyle := [csOpaque];
+
+//  ControlStyle := ControlStyle + [csNoStdEvents	];
+//  DoubleBuffered := True;
+end;
+
+destructor TTimeBar.Destroy;
+begin
+  FTimecodePanel.Free;
+  if FTimecodeEdit <> nil then FTimecodeEdit.Free;
+  inherited Destroy;
+end;
+
+procedure TTimeBar.AdjustClientRect(var Rect: TRect);
+var
+  L, T: Integer;
+begin
+  inherited AdjustClientRect(Rect);
+
+  with TimeLine do
+  begin
+    L := (CompositionBarProperty.Width - 66) - 6;
+    T := (TimeBarProperty.Height - 20) div 2;
+    FTimecodePanel.SetBounds(L, T, 66, 20);
+  end;
+end;
+
+procedure TTimeBar.SetFrameNumber(const Value: Integer);
+begin
+  if FFrameNumber <> Value then
+  begin
+    FFRameNumber := Value;
+    FTimecodePanel.Caption := FrameToTimeCode(Value, TimeLine.TimeBarProperty.FrameRate);
+  end;
+end;
+
+procedure TTimeBar.DrawTime;
+var
+  I, J: Integer;
+  iLine, iStep, iPos, iLength: Integer;
+  TC: String;
+  P: TPoint;
+  L, T, W, H, F: Integer;
+
+  R: TRect;
+  Bitmap, B: TBitmap;
+  BlendFunction: TBlendFunction;
+  Track: TTrack;
+begin
+  inherited;
+
+//  FHorzScrollPos
+
+  Bitmap := TBitmap.Create;
+  Bitmap.Width := ClientWidth - TimeLine.CompositionBarProperty.Width;// - GetSystemMetrics(SM_CXVSCROLL);
+  Bitmap.Height := ClientHeight;
+  with TimeLine.TimeBarProperty, Bitmap do
+  begin
+{  R := ClientRect;
+  R.Right  := R.Right - GetSystemMetrics(SM_CXVSCROLL);
+  R.Bottom := R.Bottom - GetSystemMetrics(SM_CYHSCROLL);
+  Canvas.Brush.Color := $00797979;
+//  Canvas.FrameRect(R); }
+
+  R := ClientRect;
+  R.Bottom := Height;
+  R.Right := Width;// - GetSystemMetrics(SM_CXVSCROLL);
+  InflateRect(R, -1, -1);
+    Canvas.Brush.Color := Color;
+    Canvas.FillRect(R);
+    GradientFillRect(grVertical, Canvas, Rect(R.Left, R.Top, R.Right, 10), Color, $00C3C3C3);
+
+  if TimeLine.FMarkIn <> TimeLine.FMarkOut then
+  begin
+  L := TimeLine.GetXPosFromFrameNumber(TimeLine.FMarkIn) - TimeLine.CompositionBarProperty.Width;
+  if L < 0 then L := 0;
+  W := TimeLine.GetXPosFromFrameNumber(TimeLine.FMarkOut) - TimeLine.CompositionBarProperty.Width - L;
+//  if W > ClientWidth - GetSystemMetrics(SM_CXHSCROLL) then W := ClientWidth - GetSystemMetrics(SM_CXHSCROLL);
+  T := 0;
+  H := TimeLine.TimeBarProperty.Height;
+
+  if (W > 0) and (H > 0) then
+  begin
+    TimeLine.DrawLinePrev;
+
+
+{  B := TBitmap.Create;
+  B.Width := W;
+  B.Height := H;
+  B.Canvas.Brush.Color := clNavy;
+  B.Canvas.FillRect(Rect(0, 0, W, H));
+          with BlendFunction do
+          begin
+    BlendOp := AC_SRC_OVER;
+    BlendFlags := 0;
+    AlphaFormat := AC_SRC_OVER;
+//    SourceConstantAlpha := $3A;
+    SourceConstantAlpha := 25;
+
+          end;
+//  BitBlt(Bitmap, L, T, W, H, FMarkBitmap.Canvas.Handle, 0, 0, SRCINVERT);
+          Alphablend(Canvas.Handle, L, T, W, H,
+                     B.Canvas.Handle, 0, 0, B.Width, B.Height, BlendFunction);
+  B.Free;  }
+  Canvas.Brush.Color := $00B9ADAD;
+  Canvas.FillRect(Rect(L, T, L + W, T + H));
+  end;
+//  Canvas.FrameRect(Rect(L, T, L + W, T + H));
+//  FMarkCanvas.
+//  AlphaBlend()
+end;
+{  FControl.FMarkIn := 0;
+  FControl.FMarkOut := 100;
+  L := FControl.GetXPosFromFrameNumber(FControl.FMarkIn);
+  if L < 0 then L := 0;
+  W := FControl.GetXPosFromFrameNumber(FControl.FMarkOut) - L;
+  T := 0;
+  H := ClientHeight; }
+
+//    Canvas.Brush.Color := $00BBAEA9;
+//  Canvas.FillRect(Rect(L, T, W, H));
+
+    Canvas.Pen.Color := BarColor;
+
+    Canvas.Font := TimeLine.TimeBarProperty.Font;
+
+    iPos := TimeLine.CompositionBarProperty.Width;
+    I := TimeLine.GetFrameNumberFromXPos(TimeLine.CompositionBarProperty.Width);
+
+//    FScrollMax := (FFrameCount div FFrameSkip) * FFrameGap;
+//    SetScrollRange(Handle, SB_HORZ, FScrollMin, FScrollMax, True);
+
+
+    while (iPos <= ClientWidth - 1) do
+  //  for I := 0 to FFrameCount - 1 do
+    begin
+      iPos := Trunc(I * (FrameGap / FrameSkip)) - TimeLine.FAudioGroup.FHorzScrollPos + 1;//// (I / FrameSkip) * FrameGap - FControl.FAudioGroup.FHorzScrollPos + 1;
+      if {(I = FrameCount) or} (((I div FrameSkip) mod FrameStep) = 0) then
+      begin
+        TC := FrameToTimeCode(I + 1, FrameRate);
+
+        SetBkMode(Canvas.Handle, Windows.TransParent);
+//        SetBkColor(Canvas.Handle, TransParent);
+        Canvas.TextOut(iPos - Canvas.TextWidth(TC) div 2 + 1, 2, TC);
+        Canvas.MoveTo(iPos, BarGap);
+        Canvas.LineTo(iPos, BarGap + BarLarge);
+      end
+      else
+      begin
+        Canvas.MoveTo(iPos, BarGap + BarLarge - BarSmall);
+        Canvas.LineTo(iPos, BarGap + BarLarge);
+      end;
+      Inc(I, FrameSkip);
+    end;
+
+//    iPos := 0;
+//    iPos := FControl.GetXPosFromFrameNumber(FControl.FrameNumber);
+//    Canvas.Draw(iPos - (FRailImage.Width div 2), Height - FRailImage.Height, FRailImage.Graphic);
+//    StretchBlt(FControl.FRailDC, iPos - (FRailImage.Height div 2), Height - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailImage.Bitmap.Canvas.Handle, 0, 0, FRailImage.Width, FRailImage.Height, SRCCOPY);
+  InflateRect(R, 1, 1);
+    Canvas.Brush.Color := $00797979;
+  Canvas.FrameRect(R);
+
+
+  if (W > 0) and (H > 0) then
+  begin
+  Canvas.Pen.Color := clBlack;
+  if L > 0 then
+  begin
+    Canvas.MoveTo(L, T);
+    Canvas.LineTo(L, T + H);
+  end;
+  if L + W < ClientWidth - 1 then
+  begin
+    Canvas.MoveTo(L + W, T);
+    Canvas.LineTo(L + W, T + H);
+  end;
+  end;
+
+    // Track position draw
+    Canvas.Brush.Color := clRed;
+    R := Rect(0, TimeLine.TimeBarProperty.Height - 3, 0, TimeLine.TimeBarProperty.Height);
+    with TimeLine do
+    begin
+      for I := 0 to VideoCompositionList.Count - 1 do
+      begin
+        for J := 0 to VideoCompositions[I].Tracks.Count - 1 do
+        begin
+          Track := VideoCompositions[I].Tracks[J];
+          R.Left := Track.DisplayRect.Left - CompositionBarProperty.Width;
+          R.Right := Track.DisplayRect.Right - CompositionBarProperty.Width + 1;
+          Bitmap.Canvas.FillRect(R);
+        end;
+      end;
+
+{      for I := 0 to AudioCompositionList.Count - 1 do
+      begin
+        for J := 0 to AudioCompositions[I].Tracks.Count - 1 do
+        begin
+          Track := AudioCompositions[I].Tracks[J];
+          R.Left := Track.DisplayRect.Left - CompositionBarProperty.Width;
+          R.Right := Track.DisplayRect.Right - CompositionBarProperty.Width + 1;
+          Bitmap.Canvas.FillRect(R);
+        end;
+      end; }
+    end;
+  end;
+
+  Canvas.Draw(TimeLine.CompositionBarProperty.Width, 0, Bitmap);
+  Bitmap.Free;
+
+{  R := ClientRect;
+  R.Left := 1;
+  R.Top := TimeLine.FVideoGroup.Top + TimeLine.FVideoGroup.Height;
+  R.Bottom := TimeLine.FAudioGroup.Top;
+  Canvas.Brush.Color := $00797979;//$0097A3A5;
+  Canvas.FillRect(R); }
+end;
+
+procedure TTimeBar.DrawRail;
+var
+  P: TPoint;
+  A: Integer;
+  MaskDC: HDC;
+  Save: THandle;
+begin
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add(Format('Paint Frame : %d', [FControl.FrameNumber]));
+
+
+{    P.Y := 0;
+    P.X := FControl.FRailXPos;// else
+  if not FControl.FRailPainted then
+  begin
+  FControl.FLineBitmap.Width := 1;
+  FControl.FLineBitmap.Height := FControl.FTimeBarProperty.Height;
+  BitBlt(FControl.FLineBitmap.Canvas.HAndle,0, 0, FControl.FLineBitmap.Width, FControl.FLineBitmap.Height, FControl.Canvas.Handle, P.X, P.Y, SRCCOPY);
+  end;
+  with P do PatBlt(FControl.FLineDC, X, Y, 1, FControl.FTimeBarProperty.Height, PATCOPY);  }
+
+//  if TimeLine.FRailDrawed then exit;
+
+    P.Y := TimeLine.FTimeBarProperty.Height;
+    P.X := TimeLine.GetXPosFromFrameNumber(TimeLine.FrameNumber);
+    if P.X < TimeLine.CompositionBarProperty.Width then exit;
+    if P.X > ClientWidth - 1 then exit;
+
+//    P.Y := Top + 2;
+  with TimeLine.FTimeBarProperty do
+  begin
+  if not TimeLine.FRailPainted then
+  begin
+    TimeLine.FRailBitmap.Width := FRailImage.Width;
+  TimeLine.FRailBitmap.Height := FRailImage.Height;
+  BitBlt(TimeLine.FRailBitmap.Canvas.HAndle,0, 0, FRailImage.Width, FRailImage.Height, TimeLine.Canvas.Handle, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, SRCCOPY);
+
+  TimeLine.FRailLineBitmap.Width := 1;
+  TimeLine.FRailLineBitmap.Height := TimeLine.ClientHeight - P.Y;
+  BitBlt(TimeLine.FRailLineBitmap.Canvas.Handle,0, 0, 1, TimeLine.ClientHeight - P.Y - GetSystemMetrics(SM_CYHSCROLL), Canvas.Handle, P.X, P.Y, SRCCOPY);
+  {if FControl.FClickActivated then }TimeLine.FRailPainted := True;
+  end;
+  Save := 0;
+  MaskDC := 0;
+  try
+    MaskDC := CreateCompatibleDC(0);
+    Save := SelectObject(MaskDC, FRailImage.Bitmap.MaskHandle);
+    TimeLine.FRailRect := Rect(P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, P.X + (FRailImage.Width div 2), P.Y);
+    TransparentStretchBlt(TimeLine.FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailImage.Bitmap.Canvas.Handle, 0, 0, FRailImage.Width, FRailImage.Height, MaskDC, 0, 0);
+{          TransparentStretchBlt(ACanvas.FHandle, Left, Top, Right - Left,
+      Bottom - Top, Canvas.FHandle, 0, 0, FDIB.dsbm.bmWidth,
+      FDIB.dsbm.bmHeight, MaskDC, 0, 0); }
+  finally
+    if Save <> 0 then SelectObject(MaskDC, Save);
+    if MaskDC <> 0 then DeleteDC(MaskDC);
+  end;
+
+//  BitBlt(FControl.FRailDC, P.X - (FRailImage.Width div 2), P.Y - FRailImage.Height, FRailImage.Width, FRailImage.Height, FRailImage.Bitmap.Canvas.Handle, 0, 0, SRCCOPY);
+
+    TimeLine.FRailLineRect := Rect(P.X - 5, P.Y, P.X + 5, TimeLine.ClientHeight - GetSystemMetrics(SM_CYHSCROLL));
+    if TimeLine.FRailLineRect.Left < TimeLine.CompositionBarProperty.Width then TimeLine.FRailLineRect.Left := TimeLine.CompositionBarProperty.Width;
+    if TimeLine.FRailLineRect.Right > TimeLine.ClientWidth - 1 then TimeLine.FRailLineRect.Right := TimeLine.ClientWidth - 1;
+  with P do PatBlt(TimeLine.FRailDC, X, Y, 1, TimeLine.ClientHeight - P.Y - GetSystemMetrics(SM_CYHSCROLL), PATCOPY);
+  end;
+
+//  TimeLine.FRailDrawed := True;
+end;
+
+procedure TTimeBar.Paint;
+var
+  I: Integer;
+  iLine, iStep, iPos, iLength: Integer;
+  TC: String;
+  P: TPoint;
+  F, NewRailXPos: Integer;
+  R: TRect;
+
+begin
+//    GetParentForm(Self).Caption := 'Paint';
+  inherited;
+  R := ClientRect;
+  R.Right  := TimeLine.CompositionBarProperty.Width + 1;
+  Canvas.Brush.Color := $00828C8E;
+  Canvas.FrameRect(R);
+
+{    Canvas.Pen.Color := $00828C8E;
+    Canvas.MoveTo(R.Left, R.Top);
+    Canvas.LineTo(R.Right, R.Top);
+    Canvas.MoveTo(R.Left, R.Bottom - 1);
+    Canvas.LineTo(R.Right, R.Bottom - 1);
+
+    // Panel Fill Rect
+    InflateRect(R, 0, -1);
+    Canvas.Brush.Color := $00C2D2D4; }
+
+  InflateRect(R, -1, -1);
+  Canvas.Brush.Color := $00D8E9EC;
+  Canvas.FillRect(R);
+
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('Paint');
+//  FControl.FRailDrawPossible := False;
+
+//  FHorzScrollPos
+           DrawTime;
+if TimeLine.FDragSelecting then TimeLine.DrawDragSelectRect;
+{      R := Canvas.ClipRect;
+  P.X := FControl.GetXPosFromFrameNumber(FControl.FrameNumber);
+  if InRange(P.X - FControl.TimeBarProperty.RailImage.width div 2, R.Left, R.Right) or
+     InRange(P.X + FControl.TimeBarProperty.RailImage.width div 2, R.Left, R.Right) then
+    begin
+      FControl.FRailPainted := False;
+    end
+    else FControl.FRailPainted := True; }
+      DrawRail;
+
+
+{  GetCursorPos(P);
+  P := ScreenToClient(P);
+
+  if InRange(P.Y, ClientRect.Top, FControl.TimeBarProperty.Height - 1) then
+  begin
+    with FControl.TimeBarProperty do
+    begin
+      NewRailXPos := FControl.GetXPosFromFrameNumber(FControl.GetFrameNumberFromXPos(P.X));
+    end;
+  end
+  else NewRailXPos := P.X;
+
+//  if FControl.FRailXPos <> NewRailXPos then
+  begin
+      if FControl.FRailXPos > 0 then
+        FControl.DrawLinePrev;
+  FControl.FRailXPos := NewRailXPos;
+      FControl.DrawLineNext;
+  end; }
+//            FControl.DrawLineNext;
+  TimeLine.FDrawCompleted := True;
+end;
+
+procedure TTimeBar.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  I: Integer;
+  R: TRect;
+begin
+//  if GetParentForm(Self).Active then GetParentForm(Self).Caption := 'Active'
+//  else GetParentForm(Self).Caption := 'Not Active';
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add('MouseDown1 ');
+  inherited MouseDown(Button, Shift, X, Y);
+      R := Canvas.ClipRect;
+//    if not FControl.FRailDrawPossible then  exit;
+  if (Button = mbLeft) and (InRange(X, TimeLine.CompositionBarProperty.Width, ClientWidth - 1)) then
+  begin
+    SetFocus;
+    TimeLine.FRailInnered := True;
+
+    TimeLine.DrawLinePrev;
+    {if FControl.FRailDrawPossible then }TimeLine.DrawRailPrev;
+    TimeLine.FFrameNumber := TimeLine.GetFrameNumberFromXPos(X);
+    FrameNumber := TimeLine.FFrameNumber;
+    if Assigned(TimeLine.FOnFrameNumberChangedEvent) then
+    begin
+      TimeLine.FOnFrameNumberChangedEvent(TimeLine, TimeLine.FFrameNumber);
+    end;
+
+//              TForm1(GetParentForm(Self)).Memo1.Lines.Add(Format('MouseDown Frame : %d', [FControl.FrameNumber]));
+//    Paint;
+{    if FControl.FRailDrawPossible then }TimeLine.DrawRailNext;
+//    FControl.DrawLine;
+//  AllocateLineDC;
+//      DrawLine;
+  end;
+end;
+
+procedure TTimeBar.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  NewRailXPos: Integer;
+  F: Integer;
+  P: TPoint;
+begin
+  inherited MouseMove(Shift, X, Y);
+//    if not FControl.FRailDrawPossible then  exit;
+{  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseMove(Shift, P.X, P.Y);  }
+  with TimeLine do
+  begin
+  if FRailInnered and not (ssLeft in Shift) then
+  begin
+    DrawLineNext;
+    FRailInnered := False;
+  end;
+
+    if (ssLeft in Shift) and FRailInnered then
+    begin
+//  if InRange(X, 1, FAudioGroup.ClientWidth - 1) then
+//  begin
+//              GetParentForm(Self).Caption := 'Move';
+    if Assigned(FHorzScrollThread) then FHorzScrollThread.Resume;
+        if X < CompositionBarProperty.Width then
+          F := GetFrameNumberFromXPos(CompositionBarProperty.Width)
+        else if X > AudioGroup.ClientWidth + CompositionBarProperty.Width then
+          F := GetFrameNumberFromXPos(AudioGroup.ClientWidth + CompositionBarProperty.Width)
+        else F := GetFrameNumberFromXPos(X);
+//      TimeLine.FFrameNumber := TimeLine.GetFrameNumberFromXPos(X);
+//      RePaint;
+    if TimeLine.FFrameNumber <> F then
+    begin
+      if TimeLine.FRailDrawPossible then TimeLine.DrawRailPrev;
+      TimeLine.FFrameNumber := F;
+      TimeBar.FrameNumber := TimeLine.FFrameNumber;
+      if TimeLine.FRailDrawPossible then TimeLine.DrawRailNext;
+    TimeLine.FRailDrawPossible := True;
+
+    if Assigned(TimeLine.FOnFrameNumberChangedEvent) then
+    begin
+      TimeLine.FOnFrameNumberChangedEvent(TimeLine, TimeLine.FFrameNumber);
+    end;
+    end;
+        if X < CompositionBarProperty.Width then
+          NewRailXPos := GetXPosFromFrameNumber(0) + HorzScrollPos
+        else if X > AudioGroup.ClientWidth + CompositionBarProperty.Width then
+          NewRailXPos := AudioGroup.ClientWidth + CompositionBarProperty.Width
+        else NewRailXPos := GetXPosFromFrameNumber(GetFrameNumberFromXPos(X));
+    FRailXPos := NewRailXPos;
+//  end{
+//  else ShowMessage('1')};
+    end
+    else if not (ssLeft in Shift) then
+    begin
+    Screen.Cursor := crDefault;
+    if FDrawCompleted then
+    begin
+    F := GetFrameNumberFromXPos(X);
+    with TimeBarProperty do
+    begin
+        if X < CompositionBarProperty.Width then
+          NewRailXPos := GetXPosFromFrameNumber(0) + HorzScrollPos
+        else if X > AudioGroup.ClientWidth + CompositionBarProperty.Width then
+          NewRailXPos := AudioGroup.ClientWidth + CompositionBarProperty.Width
+        else NewRailXPos := GetXPosFromFrameNumber(GetFrameNumberFromXPos(X));
+    end;
+    if FRailXPos <> NewRailXPos then
+    begin
+    DrawLinePrev;
+
+    FRailXPos := NewRailXPos;
+//    GetParentForm(Self).Caption := IntToStr(F);
+//      if InRange(X, 0, ClientWidth - 1) then
+    begin
+     DrawLineNext;
+     end;
+//    DrawLine;
+    end;
+    end;
+    end;
+  end;
+//  ReleaseLineDC;
+end;
+
+procedure TTimeBar.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+  if Button = mbLeft then
+//  if Assigned(FControl) then
+  begin
+    if TimeLine.FRailInnered then
+      if InRange(X, 0, ClientWidth - 1) then
+    TimeLine.DrawLineNext;
+//    UpdateControlSize;
+//    StopSizing;
+//    ReleaseLineDC;
+    TimeLine.FRailInnered := False;
+    if Assigned(TimeLine.FHorzScrollThread) then TimeLine.FHorzScrollThread.Suspend;
+  end;
+end;
+
+procedure TTimeBar.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  DC, MemDC: HDC;
+  MemBitmap, OldBitmap: HBITMAP;
+  PS: TPaintStruct;
+  R: TRect;
+begin
+//  TForm1(GetParentForm(Self)).Memo1.Lines.Add('WM_ERASEBKGND');
+{Canvas.Brush.Color := $00797979;
+  R := ClientRect;
+    R.Left := Width - GetSystemMetrics(SM_CXVSCROLL);
+
+    FillRect(Message.DC, R, Canvas.Brush.Handle);  }
+Canvas.Brush.Color := $00797979;
+  R := ClientRect;
+    R.Top := TimeLine.FVideoGroup.Top + TimeLine.FVideoGroup.Height;
+    R.Bottom := TimeLine.FAudioGroup.Top;
+
+    FillRect(Message.DC, R, Canvas.Brush.Handle);
+
+    Message.Result := 0;
+
+//    FControl.FDrawCompleted := True;
+    exit;
+
+  begin
+    DC := GetDC(0);
+    MemBitmap := CreateCompatibleBitmap(DC, ClientRect.Right, ClientRect.Bottom);
+    ReleaseDC(0, DC);
+    MemDC := CreateCompatibleDC(0);
+    OldBitmap := SelectObject(MemDC, MemBitmap);
+    try
+      DC := BeginPaint(Handle, PS);
+//      Perform(WM_ERASEBKGND, MemDC, MemDC);
+//      Message.DC := MemDC;
+//      WMPaint(Message);
+//      Message.DC := 0;
+      BitBlt(DC, 0, 0, ClientRect.Right, ClientRect.Bottom, MemDC, 0, 0, SRCCOPY);
+      EndPaint(Handle, PS);
+    finally
+      SelectObject(MemDC, OldBitmap);
+      DeleteDC(MemDC);
+      DeleteObject(MemBitmap);
+    end;
+  end;
+end;
+
+{ TDragControl }
+
+constructor TDragControl.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+  ControlStyle := ControlStyle + [csOpaque];
+
+  FTimeLine := ATimeLine;
+  Parent := ATimeLine;
+end;
+
+destructor TDragControl.Destroy;
+begin
+  inherited Destroy;
+end;
+
+
+procedure TDragControl.Paint;
+begin
+  inherited;
+end;
+
+procedure TDragControl.DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+var
+  P: TPoint;
+begin
+  inherited DragOver(Source, X, Y, State, Accept);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.DragOver(Source, P.X, P.Y, State, Accept);
+end;
+
+function TDragControl.GetDisplayRect: TRect;
+begin
+  Result := BoundsRect;
+end;
+
+procedure TDragControl.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseDown(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseDown(Button, Shift, P.X, P.Y);
+end;
+
+procedure TDragControl.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseMove(Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseMove(Shift, P.X, P.Y);
+end;
+
+procedure TDragControl.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseUp(Button, Shift, P.X, P.Y);
+end;
+
+procedure TDragControl.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  R: TRect;
+begin
+  R := ClientRect;
+{  Canvas.Pen.Color := $0097A3A5;
+  Canvas.MoveTo(R.Left, R.Top);
+  Canvas.LineTo(R.Right, R.Top); }
+
+  Message.Result := 0;
+end;
+
+procedure TDragControl.CMDrag(var Message: TCMDrag);
+begin
+  inherited;
+  TimeLine.CMDrag(Message);
+end;
+
+{ TGroup }
+
+constructor TGroup.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+  ControlStyle := ControlStyle + [csOpaque];
+
+  FTimeLine := ATimeLine;
+  Parent := ATimeLine;
+
+  FVScrollPos := 0;
+end;
+
+destructor TGroup.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TGroup.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+  Params.Style := Params.Style or WS_VSCROLL;
+end;
+
+procedure TGroup.Paint;
+var
+  R: TRect;
+begin
+  inherited;
+  Canvas.Brush.Color := $0097A3A5;
+//  Canvas.FrameRect(ClientRect);
+//  Canvas.MoveTo(ClientRect);
+end;
+
+procedure TGroup.AdjustComposition;
+begin
+end;
+
+procedure TGroup.DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+var
+  P: TPoint;
+begin
+  inherited DragOver(Source, X, Y, State, Accept);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.DragOver(Source, P.X, P.Y, State, Accept);
+end;
+
+function TGroup.GetDisplayRect: TRect;
+begin
+  Result := BoundsRect;
+end;
+
+procedure TGroup.WMVScroll(var Message: TWMVScroll);
+var
+  SI: TScrollInfo;
+  ScrollUnit: Integer;
+  NewPos: Longint;
+begin
+  if (FVScrollMin = 0) and (FVScrollMax = 0) then exit;
+
+  ScrollUnit := 8;
+
+  SI.cbSize := sizeof(SI);
+  SI.fMask := SIF_ALL;
+  GetScrollInfo(Handle, SB_VERT, SI);
+
+  NewPos := FVScrollPos;
+  case Message.ScrollCode of
+    SB_TOP: NewPos := FVScrollMin;
+    SB_BOTTOM: NewPos := FVScrollMax;
+    SB_PAGEUP: Dec(NewPos, (ClientHeight div ScrollUnit) * ScrollUnit);
+    SB_PAGEDOWN: Inc(NewPos, (ClientHeight div ScrollUnit) * ScrollUnit);
+    SB_LINEUP: Dec(NewPos, ScrollUnit);
+    SB_LINEDOWN: Inc(NewPos, ScrollUnit);
+    SB_THUMBTRACK, SB_THUMBPOSITION: NewPos := SI.nTrackPos;
+  end;
+  if NewPos < FVScrollMin then NewPos := FVScrollMin;
+  if NewPos > FVScrollMax - SI.nPage + 1 then NewPos := FVScrollMax - SI.nPage + 1;
+
+  if FVScrollPos = NewPos then exit;
+
+  SetScrollPos(Handle, SB_VERT, NewPos, True);
+  FVScrollPos := NewPos;
+  AdjustComposition;
+  TimeLine.Repaint;
+  TimeLine.Invalidate;
+end;
+
+procedure TGroup.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseDown(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseDown(Button, Shift, P.X, P.Y);
+end;
+
+procedure TGroup.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseMove(Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseMove(Shift, P.X, P.Y);
+end;
+
+procedure TGroup.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseUp(Button, Shift, P.X, P.Y);
+end;
+
+procedure TGroup.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  R: TRect;
+begin
+  R := ClientRect;
+{  Canvas.Pen.Color := $0097A3A5;
+  Canvas.MoveTo(R.Left, R.Top);
+  Canvas.LineTo(R.Right, R.Top); }
+
+  Message.Result := 0;
+end;
+
+procedure TGroup.CMDrag(var Message: TCMDrag);
+begin
+  inherited;
+  TimeLine.CMDrag(Message);
+end;
+
+{ TVideoGroup }
+
+constructor TVideoGroup.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+end;
+
+destructor TVideoGroup.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TVideoGroup.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+end;
+
+procedure TVideoGroup.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  R: TRect;
+  I: Integer;
+  Panel: TVideoComposition;
+begin
+  inherited;
+  R := ClientRect;
+//  InflateRect(R, -1, -1);
+  with TimeLine do
+    if VideoCompositionList.Count > 0 then
+      R.Bottom := VideoCompositions[VideoCompositionList.Count - 1].Top;
+
+  Canvas.Brush.Color := $0097A3A5;
+  Canvas.FillRect(R);
+  Message.Result := 0;
+end;
+
+procedure TVideoGroup.Paint;
+var
+  R: TRect;
+  I: Integer;
+  Panel: TVideoComposition;
+begin
+  inherited;
+{  R := ClientRect;
+  InflateRect(R, -1, -1);
+  Canvas.Brush.Color := $0097A3A5;
+  for I := TimeLine.VideoCompositionList.Count - 1 downto 0 do
+  begin
+    Panel := TimeLine.VideoCompositionList[I];
+    R.Bottom := Panel.Top + 1;
+    Canvas.FillRect(R);
+
+    R.Top := Panel.Top + Panel.Height - 1;
+  end;  }
+end;
+
+procedure TVideoGroup.AdjustComposition;
+var
+  I: Integer;
+  Panel: TVideoComposition;
+  PanelTop, PanelHeight: Integer;
+begin
+  if TimeLine.VideoCompositionList.Count <= 0 then exit;
+
+//  PanelHeight := 72;//(FVideoGroup.ClientHeight + FVideoCompositionList.Count - 1) div FVideoCompositionList.Count;
+  if ClientHeight > TimeLine.GetVideoCompositionHeight then
+    PanelTop := ClientHeight - VScrollPos - 1
+  else PanelTop := TimeLine.GetVideoCompositionHeight - VScrollPos - 1;
+
+  for I := 0 to TimeLine.VideoCompositionList.Count - 1 do
+  begin
+    Panel := TimeLine.VideoCompositions[I];
+    Panel.Width := ClientWidth;
+//    Panel.Height := PanelHeight;
+    Panel.Left := 0;
+    Panel.Top := PanelTop - Panel.Height + 1;// - I;
+    PanelTop := Panel.Top;
+//    Panel.Paint;
+  end;
+end;
+
+{ TAudioGroup }
+
+constructor TAudioGroup.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+end;
+
+destructor TAudioGroup.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TAudioGroup.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+  Params.Style := Params.Style or WS_HSCROLL;
+end;
+
+procedure TAudioGroup.Paint;
+var
+  R: TRect;
+  I: Integer;
+  Panel: TAudioComposition;
+begin
+  inherited;
+{  R := ClientRect;
+  InflateRect(R, -1, -1);
+  Canvas.Brush.Color := $0097A3A5;
+  for I := TimeLine.AudioCompositionList.Count - 1 downto 0 do
+  begin
+    Panel := TimeLine.AudioCompositionList[I];
+    R.Top := Panel.Top + Panel.Height;
+    Canvas.FillRect(R);
+
+    R.Bottom := Panel.Top + 1;
+  end; }
+end;
+
+procedure TAudioGroup.AdjustComposition;
+var
+  I: Integer;
+  Panel: TAudioComposition;
+  PanelTop, PanelHeight: Integer;
+begin
+  if TimeLine.AudioCompositionList.Count <= 0 then exit;
+
+//  PanelHeight := 72;//(FVideoGroup.ClientHeight + FVideoCompositionList.Count - 1) div FVideoCompositionList.Count;
+  PanelTop := -VScrollPos;
+
+  for I := 0 to TimeLine.AudioCompositionList.Count - 1 do
+  begin
+    Panel := TimeLine.AudioCompositions[I];
+    Panel.Width := ClientWidth;
+//    Panel.Height := PanelHeight;
+    Panel.Left := 0;
+    Panel.Top := PanelTop;
+    PanelTop := Panel.Top + Panel.Height - 1;// + I;
+//    Panel.Paint;
+  end;
+end;
+
+procedure TAudioGroup.WMHScroll(var Message: TWMHScroll);
+begin
+  inherited;
+  TimeLine.WMHScroll(Message);
+end;
+
+procedure TAudioGroup.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  R: TRect;
+  I: Integer;
+  Panel: TVideoComposition;
+begin
+  inherited;
+  R := ClientRect;
+//  InflateRect(R, -1, -1);
+  with TimeLine do
+    if AudioCompositionList.Count > 0 then
+      R.Top := AudioCompositions[AudioCompositionList.Count - 1].Top + AudioCompositions[AudioCompositionList.Count - 1].Height;
+
+  Canvas.Brush.Color := $0097A3A5;
+  Canvas.FillRect(R);
+  Message.Result := 0;
+end;
+
+{ TTrack }
+
+constructor TTrack.Create(ACollection: TCollection);
+begin
+  inherited Create(ACollection);
+
+  FTrackType := ttVideo;
+
+  FInPoint := 0;
+  FOutPoint := 0;
+  FDuration := 0;
+
+  FOrgInPoint := 0;
+  FOrgOutPoint := 0;
+  FOrgDuration := 0;
+
+  FSelected := False;
+
+  FDragSourceComp   := nil;
+  FDragTargetComp   := nil;
+  FDragTargetIndex  := -1;
+end;
+
+destructor TTrack.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TTrack.Assign(Source: TPersistent);
+begin
+  if Source is TTrack then
+  begin
+    if Assigned(Collection) then Collection.BeginUpdate;
+    try
+      TrackType  := TTrack(Source).TrackType;
+
+      InPoint   := TTrack(Source).InPoint;
+      OutPoint  := TTrack(Source).OutPoint;
+      Duration  := TTrack(Source).Duration;
+
+      OrgInPoint   := TTrack(Source).OrgInPoint;
+      OrgOutPoint  := TTrack(Source).OrgOutPoint;
+      OrgDuration  := TTrack(Source).OrgDuration;
+
+      FileName  := TTrack(Source).FileName;
+      Selected  := TTrack(Source).Selected;
+
+      DragSourceComp  := TTrack(Source).DragSourceComp;
+      DragTargetComp  := TTrack(Source).DragTargetComp;
+      DragTargetIndex := TTrack(Source).DragTargetIndex;
+
+      FDragInPoint  := TTrack(Source).DragInPoint;
+      FDragOutPoint := TTrack(Source).DragOutPoint;
+    finally
+      if Assigned(Collection) then Collection.EndUpdate;
+    end;
+  end
+  else
+    inherited Assign(Source);
+end;
+
+function TTrack.GetDisplayRect: TRect;
+var
+  Comp: TComposition;
+  GroupRect: TRect;
+begin
+  Comp := Composition;
+  if Comp = nil then Comp := DragSourceComp;
+  if Comp = nil then exit;
+
+  Result := Comp.ClientRect;
+  Result.TopLeft := Comp.ClientToScreen(Result.TopLeft);
+  Result.BottomRight := Comp.ClientToScreen(Result.BottomRight);
+
+  Result.TopLeft := Comp.TimeLine.ScreenToClient(Result.TopLeft);
+  Result.BottomRight := Comp.TimeLine.ScreenToClient(Result.BottomRight);
+
+  GroupRect := Comp.Group.DisplayRect;
+  if Result.Top < GroupRect.Top then Result.Top := GroupRect.Top;
+  if Result.Bottom > GroupRect.Bottom + 1 then Result.Bottom := GroupRect.Bottom + 1;
+
+  Result.Left  := Comp.TimeLine.GetXPosFromFrameNumber(InPoint);
+  Result.Right := Comp.TimeLine.GetXPosFromFrameNumber(OutPoint);
+end;
+
+function TTrack.GetDragRect: TRect;
+var
+  Comp: TComposition;
+  GroupRect: TRect;
+begin
+  Comp := DragTargetComp;
+  if Comp <> nil then
+  begin
+    Result := Comp.ClientRect;
+    Result.TopLeft := Comp.ClientToScreen(Result.TopLeft);
+    Result.BottomRight := Comp.ClientToScreen(Result.BottomRight);
+
+    Result.TopLeft := Comp.TimeLine.ScreenToClient(Result.TopLeft);
+    Result.BottomRight := Comp.TimeLine.ScreenToClient(Result.BottomRight);
+
+    GroupRect := Comp.Group.DisplayRect;
+    if Result.Top < GroupRect.Top then Result.Top := GroupRect.Top;
+    if Result.Bottom > GroupRect.Bottom + 1 then Result.Bottom := GroupRect.Bottom + 1;
+
+    Result.Left  := Comp.TimeLine.GetXPosFromFrameNumber(FDragInPoint);
+    Result.Right := Comp.TimeLine.GetXPosFromFrameNumber(FDragOutPoint);
+  end
+  else if DragSourceComp <> nil then
+  begin
+    with DragSourceComp.TimeLine do
+      if DragTargetIndex >= 0 then
+      begin
+        if TrackType = ttVideo then
+        begin
+          Comp := VideoCompositions[VideoCount - 1];
+          Result := Comp.DisplayRect;
+
+          Result.Top    := Result.Top - (DragTargetIndex - VideoCount + 1) * 19 + (DragTargetIndex - VideoCount + 1);
+          Result.Bottom := Result.Top + 19;
+        end
+        else if TrackType = ttAudio then
+        begin
+          Comp := AudioCompositions[AudioCount - 1];
+          Result := Comp.DisplayRect;
+
+          Result.Top    := Result.Bottom + (DragTargetIndex - AudioCount) * 19 - (DragTargetIndex - AudioCount) - 1;
+          Result.Bottom := Result.Top + 19;
+        end;
+
+        GroupRect := DragSourceComp.Group.DisplayRect;
+        if Result.Top < GroupRect.Top then Result.Top := GroupRect.Top;
+        if Result.Bottom > GroupRect.Bottom + 1 then Result.Bottom := GroupRect.Bottom + 1;
+
+        Result.Left  := Comp.TimeLine.GetXPosFromFrameNumber(FDragInPoint);
+        Result.Right := Comp.TimeLine.GetXPosFromFrameNumber(FDragOutPoint);
+      end;
+  end;
+end;
+
+procedure TTrack.SetInPoint(const Value: Integer);
+begin
+  if (FInPoint <> Value) then
+  begin
+    FInPoint := Value;
+    FDragInPoint := FInPoint;
+    if (FInPoint > FOutPoint) then
+    begin
+      FOutPoint := FInPoint;
+      FDragOutPoint := FInPoint;
+    end;
+    FDuration := FOutPoint - FInPoint;
+    Changed(False);
+  end;
+end;
+
+procedure TTrack.SetOutPoint(const Value: Integer);
+begin
+  if (FOutPoint <> Value) then
+  begin
+    FOutPoint := Value;
+    FDragOutPoint := FOutPoint;
+    if (FOutPoint < FInPoint) then
+    begin
+      FInPoint := FOutPoint;
+      FDragInPoint := FOutPoint;
+    end;
+    FDuration := FOutPoint - FInPoint;
+    Changed(False);
+  end;
+end;
+
+procedure TTrack.SetDuration(const Value: Integer);
+begin
+  if FDuration <> Value then
+  begin
+    FDuration := Value;
+    Changed(False);
+  end;
+end;
+
+procedure TTrack.SetFileName(const Value: String);
+begin
+  if FFileName <> Value then
+  begin
+    FFileName := Value;
+    Changed(False);
+  end;
+end;
+
+procedure TTrack.SetSelected(const Value: Boolean);
+begin
+  if FSelected <> Value then
+  begin
+    FSelected := Value;
+    Changed(False);
+  end;
+end;
+
+function TTrack.GetComposition: TComposition;
+begin
+  if Assigned(Collection) and (Collection is TTracks) then
+    Result := TTracks(Collection).Composition
+  else
+    Result := nil;
+end;
+
+procedure TTrack.SetIndex(Value: Integer);
+begin
+  inherited SetIndex(Value);
+end;
+
+{ TTracks }
+
+constructor TTracks.Create(AComposition: TComposition; ATrackClass: TTrackClass);
+begin
+  inherited Create(ATrackClass);
+  FComposition := AComposition;
+end;
+
+function TTracks.Add: TTrack;
+begin
+  Result := TTrack(inherited Add);
+  Result.DragSourceComp   := Composition;
+  Result.DragTargetComp   := Composition;
+  Result.DragTargetIndex  := Composition.Index;
+  if Composition is TVideoComposition then Result.TrackType := ttVideo
+  else if Composition is TAudioComposition then Result.TrackType := ttAudio;
+end;
+
+procedure TTracks.Delete(Index: Integer);
+begin
+  inherited Delete(Index);
+end;
+
+function TTracks.GetTrack(Index: Integer): TTrack;
+begin
+  Result := TTrack(inherited Items[Index]);
+end;
+
+procedure TTracks.SetTrack(Index: Integer; Value: TTrack);
+begin
+  Items[Index].Assign(Value);
+end;
+
+function TTracks.GetOwner: TPersistent;
+begin
+  Result := FComposition;
+end;
+
+procedure TTracks.Update(Item: TCollectionItem);
+begin
+  inherited Update(Item);
+  if Item <> nil then
+  if Composition <> nil then
+  begin
+    with Composition do
+    begin
+      if TimeLine.DragSelecting then TimeLine.DrawDragSelectRect;
+      TimeLine.DrawRailPrev;
+      DrawTrack(Canvas, TTrack(Items[Item.Index]));
+      TimeLine.DrawRailNext;
+      if TimeLine.DragSelecting then TimeLine.DrawDragSelectRect;
+    end;
+  end;
+  exit;
+
+  if Composition <> nil then
+    with Composition.TimeLine do
+      if DragSelecting then Refresh
+      else Invalidate;   
+end;
+
+{ TComposition }
+
+constructor TComposition.Create(AGroup: TGroup; AIndex: Integer);
+begin
+  inherited Create(AGroup);
+  ControlStyle := ControlStyle + [csOpaque];
+
+  FTimeLine := AGroup.TimeLine;
+
+  FGroup := AGroup;
+  Parent := AGroup;
+  FIndex := AIndex;
+
+  Height := FTimeLine.CompositionBarProperty.MinHeight;
+
+  FTracks := TTracks.Create(Self, TTrack);
+  FSelectedTrack := nil;
+
+  FCanvasBitmap := TBitmap.Create;
+end;
+
+destructor TComposition.Destroy;
+begin
+  FTracks.Free;
+
+  FCanvasBitmap.Free;
+  inherited Destroy;
+end;
+
+procedure TComposition.SetTracks(Value: TTracks);
+begin
+  Tracks.Assign(Value);
+end;
+
+procedure TComposition.SetSelectedTrack(Value: TTrack);
+begin
+  Value.Selected := True;
+  FSelectedTrack := Value;
+end;
+
+procedure TComposition.SeletedAll(Value: Boolean);
+var
+  I: Integer;
+begin
+  for I := 0 to Tracks.Count - 1 do
+    Tracks[I].Selected := Value;
+end;
+
+function TComposition.GetDisplayRect: TRect;
+var
+  GroupRect: TRect;
+begin
+  Result := ClientRect;
+  Result.TopLeft := ClientToScreen(Result.TopLeft);
+  Result.BottomRight := ClientToScreen(Result.BottomRight);
+
+  Result.TopLeft := TimeLine.ScreenToClient(Result.TopLeft);
+  Result.BottomRight := TimeLine.ScreenToClient(Result.BottomRight);
+
+  GroupRect := Group.DisplayRect;
+  if Result.Top < GroupRect.Top then Result.Top := GroupRect.Top;
+  if Result.Bottom > GroupRect.Bottom + 1 then Result.Bottom := GroupRect.Bottom + 1;
+end;
+
+procedure TComposition.DrawMark(ACanvas: TCanvas);
+var
+  L, T, W, H: Integer;
+  Bitmap, Blend: TBitmap;
+  BlendFunction: TBlendFunction;
+begin
+  if TimeLine.MarkIn = TimeLine.MarkOut then exit;
+
+  L := TimeLine.GetXPosFromFrameNumber(TimeLine.MarkIn) - TimeLine.CompositionBarProperty.Width - 1;
+  if L < 0 then L := 0;
+
+  W := TimeLine.GetXPosFromFrameNumber(TimeLine.MarkOut) - TimeLine.CompositionBarProperty.Width - L - 1;
+  T := 0;
+  H := ClientHeight - 1;
+
+  if (W <= 0) or (H <= 0) then exit;
+
+  ACanvas.Brush.Color := $00B9ADAD;
+  ACanvas.FillRect(Rect(L, T, L + W, T + H));
+
+
+{  Bitmap := TBitmap.Create;
+  try
+    with Bitmap do
+    begin
+      Width  := W;
+      Height := H;
+      Canvas.Brush.Color := $00C2D2D4;
+      Canvas.FillRect(Rect(0, 0, W, H));
+    end;
+
+    Blend := TBitmap.Create;
+    try
+      with Blend do
+      begin
+        Width   := W;
+        Height  := H;
+        Canvas.Brush.Color := clNavy;
+        Canvas.FillRect(Rect(0, 0, W, H));
+        with BlendFunction do
+        begin
+          BlendOp := AC_SRC_OVER;
+          BlendFlags := 0;
+          AlphaFormat := AC_SRC_OVER;
+//          SourceConstantAlpha := $3A;
+          SourceConstantAlpha := 25;
+        end;
+        Alphablend(Bitmap.Handle, 0, 0, W, H,
+                   Canvas.Handle, 0, 0, W, H, BlendFunction);
+      end;
+    finally
+      Blend.Free;
+    end;
+    ACanvas.Draw(L, T, Bitmap);
+  finally
+    Bitmap.Free;
+  end;  }
+
+  // Top, Bottom Line 처리
+  ACanvas.Pen.Color := clBlue;
+  ACanvas.MoveTo(L, T);
+  ACanvas.LineTo(L + W, T);
+  ACanvas.MoveTo(L, T + H);
+  ACanvas.LineTo(L + W, T + H);
+end;
+
+procedure TComposition.DrawTrack(ACanvas: TCanvas; ATrack: TTrack);
+var
+  R, T: TRect;
+  I: Integer;
+begin
+  if ATrack = nil then exit;
+
+  R := ClientRect;//Rect(0, 0, ClientWidth, ClientHeight);
+  InflateRect(R, -1, -1);
+  R.Left  := TimeLine.GetXPosFromFrameNumber(ATrack.InPoint) - TimeLine.CompositionBarProperty.Width - 1;
+  R.Right := TimeLine.GetXPosFromFrameNumber(ATrack.OutPoint) - TimeLine.CompositionBarProperty.Width - 1;
+
+  if CompositionBar.ViewStyle = vsThumbnail then
+  begin
+    // Track Fill Rect
+    if ATrack.Selected then
+    begin
+      ACanvas.Brush.Color := $008F9580;
+      ACanvas.FillRect(R);
+    end
+    else
+    begin
+      ACanvas.Brush.Color := $00D3D7BD;
+      ACanvas.FillRect(R);
+    end;
+  end;
+
+  // Left Bar
+  ACanvas.Pen.Color := $00E4E6D7;
+  ACanvas.MoveTo(R.Left, R.Top);
+  ACanvas.LineTo(R.Left, R.Bottom);
+
+  // Top Bar
+  ACanvas.Pen.Color := $00E4E6D7;
+  ACanvas.MoveTo(R.Left, R.Top);
+  ACanvas.LineTo(R.Right - 1, R.Top);
+
+  // Right Bar
+  ACanvas.Pen.Color := $00828C8E;
+  ACanvas.MoveTo(R.Right - 1, R.Top);
+  ACanvas.LineTo(R.Right - 1, R.Bottom);
+
+  // Bottom Bar
+{  ACanvas.Pen.Color := $00828C8E;
+  ACanvas.MoveTo(R.Left + 1, R.Bottom);
+  ACanvas.LineTo(R.Right - 1, R.Bottom);  }
+
+  // Clip Name
+  T := R;
+  InflateRect(T, -1, -1);
+//  T.Right := R.Right;
+  T.Bottom := R.Bottom;
+  if CompositionBar.ViewStyle = vsThumbnail then
+    T.Bottom := T.Top + 15;
+
+  ACanvas.Font := TimeLine.Font;
+  if ATrack.Selected then
+  begin
+    ACanvas.Brush.Color := $005E614D;
+    ACanvas.Font.Color  := clWhite;
+  end
+  else
+  begin
+    ACanvas.Brush.Color := $00BBC19A;
+    ACanvas.Font.Color  := clBlack;
+  end;
+  ACanvas.FillRect(T);
+//  Canvas.Font.Size := 7;
+  ACanvas.TextRect(T, T.Left + 1, T.Top + 1, ExtractFileName(ATrack.FileName));
+
+  ACanvas.TextOut(R.Left + 2, R.Top + 30, IntToStr(ATrack.InPoint));
+  ACanvas.TextOut(R.Left + 2, R.Top + 50, IntToStr(ATrack.OutPoint));
+
+  // 원본과 In이 동일할 경우 표시
+  if ATrack.InPoint = ATrack.OrgInPoint then
+  begin
+    ACanvas.Pen.Color := $00595959;
+    ACanvas.MoveTo(R.Left + 1, R.Top + 1);
+    ACanvas.LineTo(R.Left, R.Top + 2);
+    ACanvas.MoveTo(R.Left + 2, R.Top + 1);
+    ACanvas.LineTo(R.Left, R.Top + 3);
+    ACanvas.MoveTo(R.Left + 3, R.Top + 1);
+    ACanvas.LineTo(R.Left, R.Top + 4);
+    ACanvas.MoveTo(R.Left + 4, R.Top + 1);
+    ACanvas.LineTo(R.Left, R.Top + 5);
+    ACanvas.MoveTo(R.Left + 5, R.Top + 1);
+    ACanvas.LineTo(R.Left, R.Top + 6);
+  end;
+
+  // 원본과 Out이 동일할 경우 표시
+  if ATrack.OutPoint = ATrack.OrgOutPoint then
+  begin
+    ACanvas.Pen.Color := $00595959;
+    ACanvas.MoveTo(R.Right - 2, R.Top + 1);
+    ACanvas.LineTo(R.Right - 1, R.Top + 2);
+    ACanvas.MoveTo(R.Right - 3, R.Top + 1);
+    ACanvas.LineTo(R.Right - 1, R.Top + 3);
+    ACanvas.MoveTo(R.Right - 4, R.Top + 1);
+    ACanvas.LineTo(R.Right - 1, R.Top + 4);
+    ACanvas.MoveTo(R.Right - 5, R.Top + 1);
+    ACanvas.LineTo(R.Right - 1, R.Top + 5);
+    ACanvas.MoveTo(R.Right - 6, R.Top + 1);
+    ACanvas.LineTo(R.Right - 1, R.Top + 6);
+  end;
+
+end;
+
+procedure TComposition.Paint;
+var
+  R, MarkRect: TRect;
+  I: Integer;
+begin
+  inherited;
+  MarkRect := Rect(0, 0, 0, 0);
+  with TimeLine do
+    if MarkIn < MarkOut then
+    begin
+      MarkRect.Left := GetXPosFromFrameNumber(MarkIn) - CompositionBarProperty.Width - 1;
+      if MarkRect.Left < 0 then MarkRect.Left := 0;
+
+      MarkRect.Right := GetXPosFromFrameNumber(MarkOut) - CompositionBarProperty.Width - 1;
+      MarkRect.Top := 0;
+      MarkRect.Bottom := Self.ClientHeight - 1;
+    end;
+
+  with FCanvasBitmap do
+  begin
+    Width   := ClientWidth;
+    Height  := ClientHeight;
+
+    R := Rect(0, 0, Width, Height);
+
+  //    R := ClientRect;
+
+{    // 전체 사각영역 프레임
+    Canvas.Brush.Style := bsSolid;
+    Canvas.Brush.Color := $00828C8E;
+    Canvas.FrameRect(R); }
+
+    Canvas.Brush.Style := bsSolid;
+    Canvas.Pen.Style := psSolid;
+
+    // Panel Fill Rect
+    Canvas.Brush.Color := $00C2D2D4;
+    Canvas.FillRect(R);
+
+    Canvas.Pen.Color := $00828C8E;
+//    GetParentForm(Self).CAption := IntToStr(DisplayRect.Top) + IntToStr(Index) + CompositionBar.Name;
+    if (TimeLine.MarkIn < TimeLine.MarkOut) then
+    begin
+      if (Group is TVideoGroup) and (Index > 0) and
+         (TimeLine.VideoCompositionBars[Index - 1].Selected) and
+         (not TimeLine.VideoCompositionBars[Index - 1].Locking) then
+      begin
+        Canvas.MoveTo(R.Left, R.Top);
+        Canvas.LineTo(R.Right, R.Top);
+        Canvas.MoveTo(MarkRect.Right, R.Bottom - 1);
+        Canvas.LineTo(R.Right, R.Bottom - 1);
+
+        Canvas.Pen.Color := clBlue;
+        Canvas.MoveTo(MarkRect.Left, MarkRect.Bottom);
+        Canvas.LineTo(MarkRect.Right, MarkRect.Bottom);
+      end
+      else if (Group is TAudioGroup) and (Index > 0) and
+              (TimeLine.AudioCompositionBars[Index - 1].Selected) and
+              (not TimeLine.AudioCompositionBars[Index - 1].Locking) then
+      begin
+        Canvas.MoveTo(MarkRect.Right, R.Top);
+        Canvas.LineTo(R.Right, R.Top);
+        Canvas.MoveTo(R.Left, R.Bottom - 1);
+        Canvas.LineTo(R.Right, R.Bottom - 1);
+
+        Canvas.Pen.Color := clBlue;
+        Canvas.MoveTo(MarkRect.Left, MarkRect.Top);
+        Canvas.LineTo(MarkRect.Right, MarkRect.Top);
+      end
+      else
+      begin
+        Canvas.MoveTo(R.Left, R.Top);
+        Canvas.LineTo(R.Right, R.Top);
+        Canvas.MoveTo(R.Left, R.Bottom - 1);
+        Canvas.LineTo(R.Right, R.Bottom - 1);
+      end;
+
+      if (CompositionBar.Selected) and (not CompositionBar.Locking) then
+      begin
+        Canvas.Brush.Color := $00B9ADAD;
+        Canvas.FillRect(MarkRect);
+
+        // Top, Bottom Line 처리
+        Canvas.Pen.Color := clBlue;
+        Canvas.MoveTo(MarkRect.Left, MarkRect.Top);
+        Canvas.LineTo(MarkRect.Right, MarkRect.Top);
+        Canvas.MoveTo(MarkRect.Left, MarkRect.Bottom);
+        Canvas.LineTo(MarkRect.Right, MarkRect.Bottom);
+      end;
+    end
+    else
+    begin
+      Canvas.MoveTo(R.Left, R.Top);
+      Canvas.LineTo(R.Right, R.Top);
+      Canvas.MoveTo(R.Left, R.Bottom - 1);
+      Canvas.LineTo(R.Right, R.Bottom - 1);
+    end;
+
+    // Track 처리
+    for I := 0 to Tracks.Count - 1 do
+    begin
+      DrawTrack(Canvas, Tracks[I]);
+    end;
+
+    // Locking
+    if CompositionBar.Locking then
+    begin
+//      Canvas.Brush.Style := bsClear;
+      Canvas.Brush.Style := bsBDiagonal;
+      Canvas.Brush.Color := clGray;
+      Canvas.Pen.Style := psClear;
+      Canvas.Rectangle(R);
+    end;
+  end;
+  BitBlt(Canvas.Handle, 0, 0, ClientWidth, ClientHeight, FCanvasBitmap.Canvas.Handle, 0, 0, SRCCOPY);
+//  Canvas.Draw(0, 0, FCanvasBitmap);
+end;
+
+procedure TComposition.DragOver(Source: TObject; X, Y: Integer; State: TDragState; var Accept: Boolean);
+var
+  P: TPoint;
+begin
+  inherited DragOver(Source, X, Y, State, Accept);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := Group.ScreenToClient(P);
+  Group.DragOver(Source, P.X, P.Y, State, Accept);
+end;
+
+procedure TComposition.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseDown(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := Group.ScreenToClient(P);
+  Group.MouseDown(Button, Shift, P.X, P.Y);
+end;
+
+procedure TComposition.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseMove(Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := Group.ScreenToClient(P);
+  Group.MouseMove(Shift, P.X, P.Y);
+end;
+
+procedure TComposition.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := Group.ScreenToClient(P);
+  Group.MouseUp(Button, Shift, P.X, P.Y);
+end;
+
+procedure TComposition.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+begin
+  Message.Result := 0;
+end;
+
+procedure TComposition.CMDrag(var Message: TCMDrag);
+begin
+  inherited;
+  Group.CMDrag(Message);
+end;
+
+{ TVideoComposition }
+
+constructor TVideoComposition.Create(AGroup: TGroup; AIndex: Integer);
+begin
+  inherited Create(AGroup, AIndex);
+end;
+
+destructor TVideoComposition.Destroy;
+//var
+//  ItemIndex: Integer;
+begin
+{  ItemIndex := TimeLine.VideoCompositionList.IndexOf(Self);
+  if ItemIndex >= 0 then
+    TimeLine.VideoCompositionList.Delete(ItemIndex); }
+
+  inherited Destroy;
+end;
+
+procedure TVideoComposition.DrawMark(ACanvas: TCanvas);
+begin
+  inherited;
+end;
+
+procedure TVideoComposition.Paint;
+begin
+  inherited;
+end;
+
+{ TAudioComposition }
+
+constructor TAudioComposition.Create(AGroup: TGroup; AIndex: Integer);
+begin
+  inherited Create(AGroup, AIndex);
+//  AGroup.TimeLine.AudioCompositionList.Add(Self);
+end;
+
+destructor TAudioComposition.Destroy;
+{var
+  ItemIndex: Integer; }
+begin
+{  ItemIndex := TimeLine.AudioCompositionList.IndexOf(Self);
+  if ItemIndex >= 0 then
+    TimeLine.AudioCompositionList.Delete(ItemIndex);  }
+
+  inherited Destroy;
+end;
+
+procedure TAudioComposition.DrawMark(ACanvas: TCanvas);
+begin
+  inherited;
+end;
+
+procedure TAudioComposition.Paint;
+begin
+  inherited;
+end;
+
+{ TGroupBar }
+
+constructor TGroupBar.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+  ControlStyle := ControlStyle + [csOpaque];
+
+  FTimeLine := ATimeLine;
+  Parent := ATimeLine;
+end;
+
+destructor TGroupBar.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TGroupBar.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+end;
+
+procedure TGroupBar.Paint;
+var
+  R: TRect;
+begin
+  inherited;
+end;
+
+procedure TGroupBar.AdjustComposition;
+begin
+end;
+
+function TGroupBar.GetDisplayRect: TRect;
+begin
+  Result := BoundsRect;
+end;
+
+procedure TGroupBar.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseDown(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseDown(Button, Shift, P.X, P.Y);
+end;
+
+procedure TGroupBar.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseMove(Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseMove(Shift, P.X, P.Y);
+end;
+
+procedure TGroupBar.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseUp(Button, Shift, P.X, P.Y);
+end;
+
+procedure TGroupBar.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+begin
+  Message.Result := 0;
+end;
+
+procedure TGroupBar.CMDrag(var Message: TCMDrag);
+begin
+  inherited;
+  TimeLine.CMDrag(Message);
+end;
+
+{ TVideoGroupBar }
+
+constructor TVideoGroupBar.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+end;
+
+destructor TVideoGroupBar.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TVideoGroupBar.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+end;
+
+procedure TVideoGroupBar.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  R: TRect;
+  I: Integer;
+  Panel: TVideoComposition;
+begin
+  inherited;
+  R := ClientRect;
+//  InflateRect(R, -1, -1);
+  with TimeLine do
+    if VideoCompositionList.Count > 0 then
+      R.Bottom := VideoCompositionBars[VideoCompositionList.Count - 1].Top;
+
+  Canvas.Brush.Color := $0097A3A5;
+  Canvas.FillRect(R);
+
+  Canvas.Pen.Color := $00828C8E;
+  Canvas.MoveTo(R.Right - 1, R.Top);
+  Canvas.LineTo(R.Right - 1, R.Bottom);
+  Message.Result := 0;
+end;
+
+procedure TVideoGroupBar.Paint;
+begin
+  inherited;
+end;
+
+procedure TVideoGroupBar.AdjustComposition;
+var
+  I: Integer;
+  Panel: TVideoCompositionBar;
+  PanelTop, PanelHeight: Integer;
+begin
+  if TimeLine.VideoCompositionList.Count <= 0 then exit;
+
+  if ClientHeight > TimeLine.GetVideoCompositionBarHeight then
+    PanelTop := ClientHeight - TimeLine.VideoGroup.VScrollPos - 1
+  else PanelTop := TimeLine.GetVideoCompositionBarHeight - TimeLine.VideoGroup.VScrollPos - 1;
+
+  for I := 0 to TimeLine.VideoCompositionList.Count - 1 do
+  begin
+    Panel := TimeLine.VideoCompositionBars[I];
+    Panel.Width := ClientWidth;
+//    Panel.Height := PanelHeight;
+    Panel.Left := 0;
+    Panel.Top := PanelTop - Panel.Height + 1;// - I;
+    PanelTop := Panel.Top;
+//    Panel.Paint;
+  end;
+end;
+
+{ TAudioGroupBar }
+
+constructor TAudioGroupBar.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+end;
+
+destructor TAudioGroupBar.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TAudioGroupBar.CreateParams(var Params: TCreateParams);
+begin
+  inherited CreateParams(Params);
+end;
+
+procedure TAudioGroupBar.Paint;
+var
+  R: TRect;
+  I: Integer;
+  Panel: TAudioComposition;
+begin
+  inherited;
+{  R := ClientRect;
+  InflateRect(R, -1, -1);
+  Canvas.Brush.Color := $0097A3A5;
+  for I := TimeLine.AudioCompositionList.Count - 1 downto 0 do
+  begin
+    Panel := TimeLine.AudioCompositionList[I];
+    R.Top := Panel.Top + Panel.Height;
+    Canvas.FillRect(R);
+
+    R.Bottom := Panel.Top + 1;
+  end; }
+end;
+
+procedure TAudioGroupBar.AdjustComposition;
+var
+  I: Integer;
+  Panel: TAudioCompositionBar;
+  PanelTop, PanelHeight: Integer;
+begin
+  if TimeLine.AudioCompositionList.Count <= 0 then exit;
+
+//  PanelHeight := 72;//(FVideoGroup.ClientHeight + FVideoCompositionList.Count - 1) div FVideoCompositionList.Count;
+  PanelTop := -TimeLine.AudioGroup.VScrollPos;
+
+  for I := 0 to TimeLine.AudioCompositionList.Count - 1 do
+  begin
+    Panel := TimeLine.AudioCompositionBars[I];
+    Panel.Width := ClientWidth;
+//    Panel.Height := PanelHeight;
+    Panel.Left := 0;
+    Panel.Top := PanelTop;
+    PanelTop := Panel.Top + Panel.Height - 1;// + I;
+//    Panel.Paint;
+  end;
+end;
+
+procedure TAudioGroupBar.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+var
+  R: TRect;
+  I: Integer;
+  Panel: TVideoComposition;
+begin
+  inherited;
+  R := ClientRect;
+//  InflateRect(R, -1, -1);
+  with TimeLine do
+    if AudioCompositionList.Count > 0 then
+      R.Top := AudioCompositionBars[AudioCompositionList.Count - 1].Top + AudioCompositionBars[AudioCompositionList.Count - 1].Height;
+
+  Canvas.Brush.Color := $0097A3A5;
+  Canvas.FillRect(R);
+
+  Canvas.Pen.Color := $00828C8E;
+  Canvas.MoveTo(R.Right - 1, R.Top);
+  Canvas.LineTo(R.Right - 1, R.Bottom);
+
+{  // Bottom Control
+  InflateRect(R, 0, -1);
+  R.Top := R.Bottom - GetSystemMetrics(SM_CYHSCROLL);
+  Canvas.Brush.Color := $00D8E9EC;
+  Canvas.FillRect(R);
+
+  Canvas.Pen.Color := $00828C8E;
+  Canvas.MoveTo(R.Left, R.Top);
+  Canvas.LineTo(R.Right, R.Top);
+  Canvas.MoveTo(R.Right - 1, R.Top);
+  Canvas.LineTo(R.Right - 1, R.Bottom); }
+  Message.Result := 0;
+end;
+
+{ TCompositionBar }
+
+constructor TCompositionBar.Create(AGroupBar: TGroupBar; AIndex: Integer);
+begin
+  inherited Create(AGroupBar);
+  ControlStyle := ControlStyle + [csOpaque];
+
+  FTimeLine := AGroupBar.TimeLine;
+  FGroupBar := AGroupBar;
+
+  Parent := AGroupBar;
+  FIndex := AIndex;
+
+  Height := FTimeLine.CompositionBarProperty.MinHeight;
+
+  if (FGroupBar is TVideoGroupBar) then FName := Format('Video #%d', [AIndex + 1])
+  else if (FGroupBar is TAudioGroupBar) then FName := Format('Audio #%d', [AIndex + 1]);
+  FLocking := False;
+  FSelected := False;
+  FViewStyle := vsThumbnail;
+  FSaveHeight := Height;
+end;
+
+destructor TCompositionBar.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TCompositionBar.SetName(Value: String);
+begin
+  if FName <> Value then
+  begin
+    if Value = '' then
+    begin
+      if (GroupBar is TVideoGroupBar) then FName := Format('Video #%d', [Index + 1])
+      else if (GroupBar is TAudioGroupBar) then FName := Format('Audio #%d', [Index + 1]);
+    end
+    else FName := Value;
+  end;
+end;
+
+procedure TCompositionBar.SetLocking(Value: Boolean);
+begin
+  if FLocking <> Value then
+  begin
+    FLocking := Value;
+    if FLocking then FSelected := False;
+    GroupBar.TimeLine.Invalidate;
+  end;
+end;
+
+procedure TCompositionBar.SetSelected(Value: Boolean);
+begin
+  if FSelected <> Value then
+  begin
+    FSelected := Value;
+    GroupBar.TimeLine.Invalidate;
+  end;
+end;
+
+procedure TCompositionBar.SetViewStyle(Value: TTLViewStyle);
+begin
+  if FViewStyle <> Value then
+  begin
+    FViewStyle := Value;
+    if FViewStyle = vsCaption then
+    begin
+      FSaveHeight := Height;
+      Height := TimeLine.CompositionBarProperty.CaptionHeight;
+    end
+    else
+    begin
+      Height := FSaveHeight;
+    end;
+    if Composition <> nil then Composition.Height := Height;
+
+    GroupBar.TimeLine.Invalidate;
+  end;
+end;
+
+procedure TCompositionBar.SetHeight(Value: Integer);
+begin
+  if FHeight <> Value then
+  begin
+    inherited Height := Value;
+    FHeight := Value;
+    if FComposition <> nil then FComposition.Height := Value;
+  end;
+end;
+
+function TCompositionBar.GetDisplayRect: TRect;
+var
+  GroupRect: TRect;
+begin
+  Result := ClientRect;
+  Result.TopLeft := ClientToScreen(Result.TopLeft);
+  Result.BottomRight := ClientToScreen(Result.BottomRight);
+
+  Result.TopLeft := TimeLine.ScreenToClient(Result.TopLeft);
+  Result.BottomRight := TimeLine.ScreenToClient(Result.BottomRight);
+
+  GroupRect := GroupBar.DisplayRect;
+  if Result.Top < GroupRect.Top then Result.Top := GroupRect.Top;
+  if Result.Bottom > GroupRect.Bottom + 1 then Result.Bottom := GroupRect.Bottom + 1;
+end;
+
+procedure TCompositionBar.Paint;
+var
+  R: TRect;
+  I: Integer;
+begin
+  inherited;
+  R := ClientRect;
+
+  Canvas.Brush.Style := bsSolid;
+
+  // Panel Fill Rect
+  InflateRect(R, 0, -1);
+  if Selected then Canvas.Brush.Color := $00C2D2D4
+  else Canvas.Brush.Color := $00D8E9EC;
+  Canvas.FillRect(R);
+
+  InflateRect(R, 0, 1);
+  Canvas.Pen.Color := $00828C8E;
+  Canvas.MoveTo(R.Left, R.Top);
+  Canvas.LineTo(R.Right, R.Top);
+  Canvas.MoveTo(R.Left, R.Bottom - 1);
+  Canvas.LineTo(R.Right, R.Bottom - 1);
+
+  Canvas.MoveTo(R.Right - 1, R.Top);
+  Canvas.LineTo(R.Right - 1, R.Bottom - 1);
+
+  // Locking
+{  if Locking then
+  begin
+//      Canvas.Brush.Style := bsClear;
+    Canvas.Brush.Style := bsBDiagonal;
+    Canvas.Brush.Color := clGray;
+    Canvas.Pen.Style := psClear;
+    Canvas.Rectangle(R);
+  end; }
+end;
+
+procedure TCompositionBar.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseDown(Button, Shift, X, Y);
+
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := GroupBar.ScreenToClient(P);
+  GroupBar.MouseDown(Button, Shift, P.X, P.Y);
+end;
+
+procedure TCompositionBar.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseMove(Shift, X, Y);
+//  Screen.Cursor := crDefault;
+
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := GroupBar.ScreenToClient(P);
+  GroupBar.MouseMove(Shift, P.X, P.Y);
+end;
+
+procedure TCompositionBar.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  I: Integer;
+  P: TPoint;
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+
+  if not (TimeLine.FGroupVertSplitInnered) and
+     not (TimeLine.FCompHorzSplitInnered) and
+     not (TimeLine.FCompVertSplitInnered) then
+    if Button = mbLeft then
+    begin
+      if not Locking then
+      begin
+        Selected := not Selected;
+        if Selected then
+          if GroupBar is TVideoGroupBar then
+          begin
+            for I := 0 to TimeLine.VideoCompositionList.Count - 1 do
+              if TimeLine.VideoCompositionBars[I] <> Self then
+                TimeLine.VideoCompositionBars[I].Selected := False;
+          end
+          else if GroupBar is TAudioGroupBar then
+          begin
+            for I := 0 to TimeLine.AudioCompositionList.Count - 1 do
+              if TimeLine.AudioCompositionBars[I] <> Self then
+                TimeLine.AudioCompositionBars[I].Selected := False;
+          end;
+      end;
+    end;
+
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := GroupBar.ScreenToClient(P);
+  GroupBar.MouseUp(Button, Shift, P.X, P.Y);
+end;
+
+procedure TCompositionBar.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+begin
+  Message.Result := 0;
+end;
+
+procedure TCompositionBar.CMDrag(var Message: TCMDrag);
+begin
+  inherited;
+  TimeLine.CMDrag(Message);
+end;
+
+{ TVideoCompositionBar }
+
+constructor TVideoCompositionBar.Create(AGroupBar: TGroupBar; AIndex: Integer);
+begin
+  inherited Create(AGroupBar, AIndex);
+end;
+
+destructor TVideoCompositionBar.Destroy;
+//var
+//  ItemIndex: Integer;
+begin
+{  ItemIndex := TimeLine.VideoCompositionList.IndexOf(Self);
+  if ItemIndex >= 0 then
+    TimeLine.VideoCompositionList.Delete(ItemIndex); }
+
+  inherited Destroy;
+end;
+
+procedure TVideoCompositionBar.Paint;
+begin
+  inherited;
+end;
+
+{ TAudioCompositionBar }
+
+constructor TAudioCompositionBar.Create(AGroupBar: TGroupBar; AIndex: Integer);
+begin
+  inherited Create(AGroupBar, AIndex);
+//  AGroup.TimeLine.AudioCompositionList.Add(Self);
+end;
+
+destructor TAudioCompositionBar.Destroy;
+{var
+  ItemIndex: Integer; }
+begin
+{  ItemIndex := TimeLine.AudioCompositionList.IndexOf(Self);
+  if ItemIndex >= 0 then
+    TimeLine.AudioCompositionList.Delete(ItemIndex);  }
+
+  inherited Destroy;
+end;
+
+procedure TAudioCompositionBar.Paint;
+begin
+  inherited;
+end;
+
+{ TControlBar }
+
+constructor TControlBar.Create(ATimeLine: TWMTimeLine);
+begin
+  inherited Create(ATimeLine);
+  ControlStyle := ControlStyle + [csOpaque];
+
+  FTimeLine := ATimeLine;
+  Parent := ATimeLine;
+end;
+
+destructor TControlBar.Destroy;
+begin
+  inherited Destroy;
+end;
+
+function TControlBar.GetDisplayRect: TRect;
+begin
+  Result := BoundsRect;
+end;
+
+procedure TControlBar.Paint;
+var
+  R: TRect;
+  I: Integer;
+begin
+  inherited;
+  R := ClientRect;
+
+  // Bottom Control
+//  InflateRect(R, 0, -1);
+//  R.Top := R.Bottom - GetSystemMetrics(SM_CYHSCROLL);
+  Canvas.Brush.Color := $00D8E9EC;
+  Canvas.FillRect(R);
+
+  Canvas.Pen.Color := $00828C8E;
+  Canvas.MoveTo(R.Left, R.Top);
+  Canvas.LineTo(R.Right, R.Top);
+  Canvas.MoveTo(R.Right - 1, R.Top);
+  Canvas.LineTo(R.Right - 1, R.Bottom);
+end;
+
+procedure TControlBar.MouseDown(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseDown(Button, Shift, X, Y);
+
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseDown(Button, Shift, P.X, P.Y);
+end;
+
+procedure TControlBar.MouseMove(Shift: TShiftState; X, Y: Integer);
+var
+  P: TPoint;
+begin
+  inherited MouseMove(Shift, X, Y);
+//  Screen.Cursor := crDefault;
+
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseMove(Shift, P.X, P.Y);
+end;
+
+procedure TControlBar.MouseUp(Button: TMouseButton; Shift: TShiftState;
+  X, Y: Integer);
+var
+  I: Integer;
+  P: TPoint;
+begin
+  inherited MouseUp(Button, Shift, X, Y);
+
+  P := Point(X, Y);
+  P := ClientToScreen(P);
+  P := TimeLine.ScreenToClient(P);
+  TimeLine.MouseUp(Button, Shift, P.X, P.Y);
+end;
+
+procedure TControlBar.WMEraseBkgnd(var Message: TWMEraseBkgnd);
+begin
+  Message.Result := 0;
+end;
+
+{ THorzScrollThread }
+
+constructor THorzScrollThread.Create(AOwner: TWMTimeLine; AScrollTerm: Integer);
+begin
+  FTimeLine := AOwner;
+  FScrollTerm := AScrollTerm;
+
+  FreeOnTerminate := True;
+  inherited Create(True);
+end;
+
+destructor THorzScrollThread.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure THorzScrollThread.Execute;
+
+  procedure Delay(MilliSec: Integer);
+  var
+   P: DWord;
+  begin
+   P := GetTickCount + MilliSec;
+   repeat
+     Sleep(10);
+//     Application.ProcessMessages;
+   until GetTickCount > P;
+  end;
+
+begin
+  { Place thread code here }
+  while not Terminated do
+  begin
+    Synchronize(DoControl);
+    Delay(200);
+//     Application.ProcessMessages;
+//    Sleep(300);
+  end;
+end;
+
+procedure THorzScrollThread.DoControl;
+var
+  SI: TScrollInfo;
+  ScrollUnit: Integer;
+  NewPos: Longint;
+  P: TPoint;
+  HotSpotX: Integer;
+  I, F, MovingFrames: Integer;
+  DragTrack: TTrack;
+begin
+  if TimeLine = nil then exit;
+
+  with TimeLine.AudioGroup, TimeLine.TimeBarProperty do
+  begin
+{    // Horizental Scroll
+    ZeroMemory(@HorzSI, SizeOf(TScrollInfo));
+    HorzSI.cbSize := SizeOf(HorzSI);
+    HorzSI.fMask := SIF_ALL;
+
+    GetScrollInfo(Handle, SB_HORZ, HorzSI);
+    HorzVisible := (HorzSI.nPage <= HorzSI.nMax);
+
+//    Application.MainForm.Caption := Format('Min = %d, Max = %d, Page = %d, Pos = %d, TrackPos = %d', [VertSI.nMin, VertSI.nMax, VertSI.nPage, VertSI.nPos, VertSI.nTrackPos]);
+//    Application.MainForm.Caption := Format('%d', [ClientRect.Bottom]);
+}
+    // Mouse position
+    GetCursorPos(P);
+    P := ScreenToClient(P);
+    if (FHorzScrollMin = 0) and (FHorzScrollMax = 0) then exit;
+
+    SI.cbSize := sizeof(SI);
+    SI.fMask := SIF_ALL;
+    GetScrollInfo(Handle, SB_HORZ, SI);
+    ScrollUnit := FFrameStep * FFrameGap;
+
+    NewPos := FHorzScrollPos;
+    if P.X < 1 then
+    begin
+      Dec(NewPos, ScrollUnit);
+      if TimeLine.FRailInnered then
+      TimeLine.FFrameNumber := TimeLine.GetFrameNumberFromXPos(TimeLine.CompositionBarProperty.Width- ScrollUnit);
+      TimeLine.TimeBar.FrameNumber := TimeLine.FFrameNumber;
+    end
+    else if P.X > (ClientWidth - 1) then
+    begin
+      Inc(NewPos, ScrollUnit);
+      if TimeLine.FRailInnered then
+      TimeLine.FFrameNumber := TimeLine.GetFrameNumberFromXPos(TimeLine.CompositionBarProperty.Width +  ClientWidth + ScrollUnit - 1);
+      TimeLine.TimeBar.FrameNumber := TimeLine.FFrameNumber;
+    end;
+
+    if NewPos < FHorzScrollMin then NewPos := FHorzScrollMin;
+    if NewPos > FHorzScrollMax - SI.nPage + 1 then NewPos := FHorzScrollMax - SI.nPage + 1;
+
+    if FHorzScrollPos = NewPos then exit;
+
+    SetScrollPos(Handle, SB_HORZ, NewPos, True);
+//    Self.Repaint;
+//    Self.Invalidate;
+    if TimeLine.FDragImage <> nil then
+    begin
+      Dec(TimeLine.FDragSourcePoint.X, NewPos - FHorzScrollPos);
+//      Dec(TimeLine.FDragHotSpotX, NewPos - FHorzScrollPos);
+//      Dec(TimeLine.FDragXPos, NewPos - FHorzScrollPos);
+    // 스크롤 시 드래깅 중이면 드래깅 프레임 수 조정
+    GetCursorPos(P);
+    P := TimeLine.ScreenToClient(P);
+      F := TimeLine.GetFrameNumberFromXPos(P.X);
+      MovingFrames := F - TimeLine.GetFrameNumberFromXPos(TimeLine.FDragSourcePoint.X);
+      for I := 0 to TimeLine.DragTracks.Count - 1 do
+      begin
+        DragTrack := TimeLine.DragTracks[I];
+        DragTrack.FDragInPoint   := DragTrack.InPoint + MovingFrames;
+        DragTrack.FDragOutPoint  := DragTrack.OutPoint + MovingFrames;
+
+        if DragTrack.FDragInPoint < 0 then
+        begin
+          DragTrack.FDragInPoint  := 0;
+          DragTrack.FDragOutPoint := DragTrack.FDragInPoint + DragTrack.Duration;
+        end;
+      end;
+
+      TimeLine.FDragSaveHotSpotX := 0;
+      TimeLine.FDragImage.HideDragImage;
+    end;
+    if TimeLine.DragSelecting then
+    begin
+      Dec(TimeLine.FDragSelectRect.Left, NewPos - FHorzScrollPos);
+      TimeLine.DragTrackSelect;
+    end;
+
+    FHorzScrollPos := NewPos;
+// Reapint, Invalidate 모두 사용해야 끊김없는 스크롤 처리 됨
+//    Self.Repaint;
+//    Self.TimeBar.Repaint;
+    TimeLine.Repaint;
+
+    exit;
+
+{    if P.X < 1 then Perform(WM_HSCROLL, SB_LINELEFT, 0)
+    else if P.X > (ClientWidth - 1) then
+      Perform(WM_HSCROLL, SB_LINERIGHT, 0); }
+    if P.X < 1 then
+    begin
+      Perform(WM_HSCROLL, SB_LINELEFT, 0);
+      TimeLine.FFrameNumber := TimeLine.GetFrameNumberFromXPos(TimeLine.CompositionBarProperty.Width);
+      TimeLine.TimeBar.FrameNumber := TimeLine.FFrameNumber;
+    end
+    else if P.X > (ClientWidth - 1) then
+    begin
+//      TimeLine.FRailDrawPossible := False;
+      Perform(WM_HSCROLL, SB_LINERIGHT, 0);
+//      TimeLine.DrawRailPrev;
+      TimeLine.FFrameNumber := TimeLine.GetFrameNumberFromXPos(TimeLine.CompositionBarProperty.Width +  ClientWidth - 1);
+      TimeLine.TimeBar.FrameNumber := TimeLine.FFrameNumber;
+//      TimeLine.DrawRailNext;
+    end;
+  end;
+end;
+
+end.
